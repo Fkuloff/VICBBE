@@ -1,0 +1,73 @@
+name: Release VICBBE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Determine release version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".TrimStart("v")
+          } else {
+            $v = "${{ github.ref_name }}".TrimStart("v")
+          }
+          echo "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          echo "tag=v$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Test & build vi_body.dll and VI-Body-Preset-Installer.exe
+        shell: pwsh
+        run: |
+          cargo test -p body-core -p preset-installer
+          cargo build --release -p vi-body -p preset-installer
+
+      - name: Package release archive
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist, stage/mods/body_studio/presets | Out-Null
+          Copy-Item "target/release/vi_body.dll" "stage/mods/vi_body.dll"
+          Copy-Item "target/release/vi_body.dll" "dist/vi_body.dll"
+          Copy-Item "target/release/VI-Body-Preset-Installer.exe" "stage/VI-Body-Preset-Installer.exe"
+          Copy-Item "target/release/VI-Body-Preset-Installer.exe" "dist/VI-Body-Preset-Installer.exe"
+          Copy-Item "starter-presets/*.json" "stage/mods/body_studio/presets/"
+          Copy-Item "README.md" "stage/README.md"
+          Compress-Archive -Path "stage/*" -DestinationPath "dist/VICBBE-v$v.zip" -Force
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          $ver = "${{ steps.ver.outputs.version }}"
+          $assets = @("dist/VICBBE-v$ver.zip", "dist/vi_body.dll", "dist/VI-Body-Preset-Installer.exe")
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets `
+              --title "VICBBE $tag (Women Only — CBBE Body Studio + Naked Wardrobe + Preset Installer)" `
+              --notes-file "README.md"
+          }
