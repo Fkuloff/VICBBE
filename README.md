@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide & Naked Wardrobe for GTA 6
 
-**Women Only Edition (`v1.0.1`)** — Currently focused on **Lucia, Mandy, and Vicki** (Jason wardrobe & male presets will be added in a future update).
+**Women Only Edition (`v1.0.2`)** — Currently focused on **Lucia, Mandy, and Vicki** (Jason wardrobe & male presets will be added in a future update).
 
 Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, compatible with **BBC Mods** and **VISF**).
 
@@ -9,7 +9,8 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 ## Features
 
 1. **Native In-Game `WARDROBE → BODY STUDIO` Tab** (`mods/vi_body.dll`)
-   - Live real-time body sculpting & preset switching directly inside GTA 6's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant live text & 3D body updates on Left/Right).
+   - Live real-time body sculpting & preset switching directly inside GTA 6's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant in-place live text & 3D body updates on Left/Right without losing slider focus).
+   - Native **`Save New Preset`**, **`Save Preset`**, and **`Delete Custom Preset`** buttons right inside the Wardrobe **`BODY STUDIO`** menu (plus **`Save as New Preset`** in Pause Menu → `Mod Settings` → `Body Studio`) so you can create, save, and manage multiple custom presets in-game.
    - Native GTA 6 `Body_Shapes` morphs + bone sculpting + sculpted skin normal tiers (`Smooth`, `Athletic`, `Six-Pack Abs`, `Heavy`, or `Auto`).
    - Saves per-character auto-load presets for **Lucia**, **Mandy**, and **Vicky** (including world, cutscene, and VISF NPCs).
 2. **Native In-Game `WARDROBE → OUTFITS → Naked` Option (100% Standalone Anatomy)**
@@ -47,14 +48,14 @@ Install or update via **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/r
 
 ### Option B: Manual Install (VODKA or LARP)
 1. Make sure you have the universal BBC Mods loader (`xinput1_4.dll` + `bbc_mods.dll`) installed in your VODKA root (or LARP `bin\`).
-2. Download **`VICBBE-v1.0.1.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
+2. Download **`VICBBE-v1.0.2.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
    - `mods/vi_body.dll`
    - `mods/body_studio/presets/*.json` (7 starter presets — only copy files you don't already have if upgrading)
    - `VI-Body-Preset-Installer.exe`
 3. *(Required once for Mandy's chest areolas — needed for both `VICBBE` and `VISF`):* Run **`Mandy-Areola-Patcher.exe`** (or click **Apply Mandy Areola Patch** in BBC Mod Manager).
 4. Launch the game and open any female character's **Safehouse Wardrobe**:
    - **`OUTFITS → Naked`** to preview & equip 100% nude.
-   - **`BODY STUDIO`** tab to cycle presets (`Left / Right`) or scrub live body sliders.
+   - **`BODY STUDIO`** tab to cycle presets (`Left / Right`), scrub live body sliders, and click **`Save New Preset`** or **`Save Preset`** to create/save your own custom presets right inside the menu.
    - Run **`VI-Body-Preset-Installer.exe`** anytime to drag & drop new Skyrim CBBE / 3BA / OBody `.xml` or `.zip` presets from Nexus Mods!
 
 ---
