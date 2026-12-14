@@ -253,12 +253,15 @@ struct LiveShopItem {
     list_index: u32,
 }
 
-// Dedicated 256-slot local text buffer for `0xBEBE_6000..=0xBEBE_60FF` served directly via
-// our own chained `RVA_TEXT_LOOKUP` (`0x0375_D280`) hook. Completely avoids overflowing
-// `bbc_mods.dll`'s 64-slot shared `DynRing` (which caused `custom_radio` labels like "Spotify"
-// / "test" to overwrite our Wardrobe slider rows!).
-const LOCAL_TEXT_SLOTS: usize = 256;
+// Dedicated 1024-slot local text buffer for `0xBEBE_6000..=0xBEBE_63FF` served directly via
+// our own chained `RVA_TEXT_LOOKUP` (`0x0375_D280`) hook:
+// - `0xBEBE_6000..=0xBEBE_60FF`: Safehouse Wardrobe Body Studio & Naked option
+// - `0xBEBE_6100..=0xBEBE_63FF`: VI OBody native `generic_dynamic_list` floating preset window
+// Completely avoids overflowing `bbc_mods.dll`'s 64-slot shared `DynRing`.
+const LOCAL_TEXT_SLOTS: usize = 1024;
 const LOCAL_TEXT_LEN: usize = 128;
+const LOCAL_TEXT_MASK: u32 = 0xFFFF_FC00;
+const LOCAL_TEXT_SLOT_MASK: u32 = 0x03FF;
 static ORIG_TEXT_LOOKUP: AtomicUsize = AtomicUsize::new(0);
 static LOCAL_TEXT_TABLE: OnceLock<usize> = OnceLock::new();
 static LOCAL_TEXT_WRITE_LOCK: Mutex<()> = Mutex::new(());
@@ -273,10 +276,10 @@ fn local_text_base() -> *mut [u8; LOCAL_TEXT_LEN] {
 }
 
 pub(crate) fn set_local_label(hash: u32, text: &str) {
-    if (hash & 0xFFFF_FF00) != TXT_TAB_BODY {
+    if (hash & LOCAL_TEXT_MASK) != TXT_TAB_BODY {
         return;
     }
-    let slot = (hash & 0xFF) as usize;
+    let slot = (hash & LOCAL_TEXT_SLOT_MASK) as usize;
     let _g = LOCAL_TEXT_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let cleaned: String = text.chars().filter(|&c| c != '\0').collect();
     let mut end = cleaned.len().min(LOCAL_TEXT_LEN - 1);
@@ -296,7 +299,7 @@ static LOGGED_TEXT_ROW0: AtomicBool = AtomicBool::new(false);
 static LOGGED_TEXT_PINGPONG: AtomicBool = AtomicBool::new(false);
 
 unsafe extern "system" fn hook_text_lookup(ctx: *mut c_void, hash: u32, flag: u32) -> *const c_char {
-    if (hash & 0xFFFF_FF00) == TXT_TAB_BODY {
+    if (hash & LOCAL_TEXT_MASK) == TXT_TAB_BODY {
         if (hash == TXT_ROW_BASE_A || hash == TXT_ROW_BASE_B)
             && !LOGGED_TEXT_ROW0.swap(true, Ordering::AcqRel)
         {
@@ -315,7 +318,7 @@ unsafe extern "system" fn hook_text_lookup(ctx: *mut c_void, hash: u32, flag: u3
                 hash - TXT_ROW_BASE_B,
             );
         }
-        let slot = (hash & 0xFF) as usize;
+        let slot = (hash & LOCAL_TEXT_SLOT_MASK) as usize;
         if LOCAL_TEXT_READY[slot].load(Ordering::Acquire) {
             return unsafe { local_text_base().add(slot) as *const c_char };
         }
@@ -2244,6 +2247,26 @@ fn is_extra_option(h: u32) -> bool {
 }
 
 unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *const [u32; 6]) {
+    if channel == rva::GENERIC_DYNAMIC_LIST_APP_HASH || channel == 0x6ADD_75A1 {
+        if let Some(ev) = unsafe { rd::<[u32; 6]>(ev_ptr as usize) } {
+            if crate::obody_ui::on_gdl_push_event(ev) {
+                return;
+            }
+        }
+    } else if channel != CHAN_SHOP_MENU && crate::obody_ui::is_open() {
+        static OTHER_CH_BUDGET: AtomicU32 = AtomicU32::new(16);
+        if OTHER_CH_BUDGET
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            if let Some(ev) = unsafe { rd::<[u32; 6]>(ev_ptr as usize) } {
+                tracing::info!(
+                    "vi_body [obody/other_ev]: ch={channel:#010x} ev=[{:08x} {:08x} {:08x} {:08x}]",
+                    ev[0], ev[1], ev[2], ev[3]
+                );
+            }
+        }
+    }
     if channel == CHAN_SHOP_MENU && state::is_enabled() {
         if let Some(ev) = unsafe { rd::<[u32; 6]>(ev_ptr as usize) } {
             let now = crate::now_ms();
