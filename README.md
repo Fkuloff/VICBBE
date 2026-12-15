@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide & Naked Wardrobe for GTA 6
 
-**`v1.1.0`** — Supports **Lucia, Mandy, Vicki, and Jason (WIP)** with strict male/female preset & slider isolation.
+**`v1.2.0`** — Supports **Lucia, Mandy, Vicki, Jason (WIP), and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation.
 
 Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, compatible with **BBC Mods** and **VISF**).
 
@@ -22,11 +22,15 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
    - Live 3D nude preview on hover; strips all 42 clothing, underwear, footwear, headwear, and accessory/jewelry slots atomically while preserving head, hair, eyes, skin, nails, piercings, and body shape.
    - **Automatic standalone pack streaming & genital whitelisting** (no VISF required): streams and equips exact character-matched 3D nipples, areolas, pubic hair, and skin-tone-matched vaginas for **Lucia** (`0xC4A5_0FF5` / `0x5BA5_864B`), **Mandy** (`0x768F_20FB` / `0x1EE1_EFB2`), and **Vicki** (`0xC4F3_ABEA` / `0xB6EB_5CA8` / `0x0D0F_4C0D` / `0xCE4D_EE0E`).
    - Stays naked when switching over to **`BODY STUDIO`** to sculpt your body and after exiting the Wardrobe.
-3. **Noob-Friendly `VI-Body-Preset-Installer.exe`**
+3. **VI OBody — Native Real-Time NPC Body Switcher & World Auto-Distribution**
+   - Stare at any female NPC in the world (or open on yourself as Lucia / Mandy / Vicki) and press **`O`** on keyboard or **`LB + D-Pad Down`** on controller to open GTA 6's native floating scrollable CBBE preset list right in free-roam.
+   - Scroll to preview every installed CBBE preset live in real time while the targeted NPC holds still in front of you; press **`A` / `Enter` / Click** to apply, **`B` / `Esc`** to cancel and revert cleanly, or use **`Save Preset For This NPC Model`**, **`Random`**, **`Switch Target`**, and **`Vanilla Stock`**.
+   - Customize keybinds, stare range, hold-still, and optional **World Auto-Distribution (Female NPCs)** directly under **Pause Menu → `Mod Settings` → `OBody: NPC Switcher`**.
+4. **Noob-Friendly `VI-Body-Preset-Installer.exe`**
    - Drag & drop (or browse) **any Skyrim CBBE / 3BA / BHUNP / UNP / HIMBO / OBody `.xml`, Nexus `.zip` archive, `.json`, or preset pack folder** straight into GTA 6!
    - **Additive & non-destructive:** adds new presets alongside your existing installed body types without wiping your library or assignments (only seeds the starter pack if your presets folder is empty).
-   - **Live 200 ms hot-reload:** assign gender-matched presets to Lucia, Mandy, Vicky, or Jason in the app and watch them update live in-game without restarting.
-4. **Included 12-Preset Starter Pack** (`starter-presets/` — 7 Female + 5 Male)
+   - **Live 200 ms hot-reload:** assign gender-matched presets to Lucia, Mandy, Vicky, or Jason in the app and watch them update live in-game without restarting (and newly imported female presets appear live in OBody too).
+5. **Included 12-Preset Starter Pack** (`starter-presets/` — 7 Female + 5 Male)
    - **Female (Lucia / Mandy / Vicki):** `CBBE Curvy Hourglass`, `Bombshell Voluptuous`, `Fit Fantasy Body v3 - Preset`, `Vicky Custom`, `Fit Athletic Six-Pack`, `Slim Petite`, `Thick & Soft Curves`
    - **Male (Jason — WIP):** `Jason Muscular Bulk`, `Jason Shredded Athletic`, `Jason Heavy Brawler`, `Jason Lean Runner`, `Jason Hung Alpha`
 
@@ -47,7 +51,7 @@ Install or update via **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/r
 
 ### Option B: Manual Install (VODKA or LARP)
 1. Make sure you have the universal BBC Mods loader (`xinput1_4.dll` + `bbc_mods.dll`) installed in your VODKA root (or LARP `bin\`).
-2. Download **`VICBBE-v1.1.0.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
+2. Download **`VICBBE-v1.2.0.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
    - `mods/vi_body.dll`
    - `mods/body_studio/presets/*.json` (12 starter presets — only copy files you don't already have if upgrading)
    - `VI-Body-Preset-Installer.exe`

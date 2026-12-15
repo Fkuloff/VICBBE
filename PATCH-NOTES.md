@@ -1,3 +1,17 @@
+## VICBBE v1.2.0 — VI OBody Native Real-Time NPC Body Switcher & World Auto-Distribution
+
+- **VI OBody Native Floating NPC Preset Switcher (`O` on Keyboard / `LB + D-Pad Down` on Controller):**
+  - Look directly at any female NPC in the world (street NPCs, club/Fappages NPCs, story characters — or yourself when playing as Lucia, Mandy, or Vicki) and press **`O`** (or **`LB + D-Pad Down`**) to open GTA 6's native translucent floating scrollable list (`generic_dynamic_list`) while keeping the NPC live in 3D right in front of you.
+  - **Real-time live morph preview:** scrolling through installed CBBE presets morphs the targeted NPC live on every row highlight (`EV_ITEM_FOCUSED`) with native Keyboard, Mouse, Xbox, and DualSense controls; pressing **`A` / `Enter` / Click** commits the preset and closes cleanly, while **`B` / `Esc` / Right-Click** cancels and restores her exact original vanilla/pre-preview body shape.
+  - **Hold Targeted NPC Still:** gently pauses only the targeted NPC while you browse presets so she doesn't walk away mid-preview (configurable toggle).
+  - **In-window actions:** `Random Installed CBBE Preset`, `Save Preset For This NPC Model` (persisted in `mods/body_studio/obody.json` by `model_key64` or `assignments.json` for story slots), `Switch Target` (toggle between stared NPC and playable female character), and `Vanilla Stock (Reset)`.
+- **Optional OBody World Auto-Distribution & Pause Menu → `Mod Settings` → `OBody: NPC Switcher` Tab:**
+  - Configure Keyboard Keybind, Controller Combo, Max Stare Range (`6–20 m`), Hold Targeted NPC Still, **World Auto-Distribution (Female NPCs)** (deterministic per-NPC preset variety across spawned ambient female NPCs with optional blacklist in `obody.json`), and Clear Saved NPC Models.
+- **Strict Gender Isolation Preserved Across All World NPCs:**
+  - Enforces `is_compatible_with_gender` across every OBody preview, per-instance override, saved model assignment, and auto-distribution path so male/Jason presets never appear on female NPCs and female presets never apply to male peds.
+
+---
+
 ## VICBBE v1.1.0 — Jason Body Studio (WIP) & Strict Gender Isolation
 
 - **Native Jason Safehouse Wardrobe `BODY STUDIO` & `OUTFITS → Naked` (WIP):**
