@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide & Naked Wardrobe for GTA 6
 
-**Women Only Edition (`v1.0.2`)** — Currently focused on **Lucia, Mandy, and Vicki** (Jason wardrobe & male presets will be added in a future update).
+**`v1.1.0`** — Supports **Lucia, Mandy, Vicki, and Jason (WIP)** with strict male/female preset & slider isolation.
 
 Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, compatible with **BBC Mods** and **VISF**).
 
@@ -12,24 +12,20 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
    - Live real-time body sculpting & preset switching directly inside GTA 6's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant in-place live text & 3D body updates on Left/Right without losing slider focus).
    - Native **`Save New Preset`**, **`Save Preset`**, and **`Delete Custom Preset`** buttons right inside the Wardrobe **`BODY STUDIO`** menu (plus **`Save as New Preset`** in Pause Menu → `Mod Settings` → `Body Studio`) so you can create, save, and manage multiple custom presets in-game.
    - Native GTA 6 `Body_Shapes` morphs + bone sculpting + sculpted skin normal tiers (`Smooth`, `Athletic`, `Six-Pack Abs`, `Heavy`, or `Auto`).
-   - Saves per-character auto-load presets for **Lucia**, **Mandy**, and **Vicky** (including world, cutscene, and VISF NPCs).
+   - **Strict gender separation:** female presets & sliders (31 rows) are strictly isolated to **Lucia, Mandy, and Vicki**, while male presets & sliders (34 rows, including male musculature + anatomy) are strictly isolated to **Jason**.
+   - Saves per-character auto-load presets for **Lucia**, **Mandy**, **Vicky**, and **Jason** (including world, cutscene, and VISF NPCs).
 2. **Native In-Game `WARDROBE → OUTFITS → Naked` Option (100% Standalone Anatomy)**
-   - Appears natively right under `Underwear` and `Nightwear` inside the Safehouse Wardrobe `OUTFITS` tab for **Lucia, Mandy, and Vicki**.
+   - Appears natively inside the Safehouse Wardrobe `OUTFITS` tab for **Lucia, Mandy, Vicki, and Jason**.
    - Live 3D nude preview on hover; strips all 42 clothing, underwear, footwear, headwear, and accessory/jewelry slots atomically while preserving head, hair, eyes, skin, nails, piercings, and body shape.
    - **Automatic standalone pack streaming & genital whitelisting** (no VISF required): streams and equips exact character-matched 3D nipples, areolas, pubic hair, and skin-tone-matched vaginas for **Lucia** (`0xC4A5_0FF5` / `0x5BA5_864B`), **Mandy** (`0x768F_20FB` / `0x1EE1_EFB2`), and **Vicki** (`0xC4F3_ABEA` / `0xB6EB_5CA8` / `0x0D0F_4C0D` / `0xCE4D_EE0E`).
    - Stays naked when switching over to **`BODY STUDIO`** to sculpt your body and after exiting the Wardrobe.
 3. **Noob-Friendly `VI-Body-Preset-Installer.exe`**
-   - Drag & drop (or browse) **any Skyrim CBBE / 3BA / BHUNP / UNP / OBody `.xml`, Nexus `.zip` archive, `.json`, or preset pack folder** straight into GTA 6!
+   - Drag & drop (or browse) **any Skyrim CBBE / 3BA / BHUNP / UNP / HIMBO / OBody `.xml`, Nexus `.zip` archive, `.json`, or preset pack folder** straight into GTA 6!
    - **Additive & non-destructive:** adds new presets alongside your existing installed body types without wiping your library or assignments (only seeds the starter pack if your presets folder is empty).
-   - **Live 200 ms hot-reload:** assign presets to Lucia, Mandy, or Vicky in the app and watch them update live in-game without restarting.
-4. **Included 7-Preset Female Starter Pack** (`starter-presets/`)
-   - `CBBE Curvy Hourglass`
-   - `Bombshell Voluptuous`
-   - `Fit Fantasy Body v3 - Preset` (calibrated from Skyrim CBBE 3BBB Body Amazing)
-   - `Vicky Custom`
-   - `Fit Athletic Six-Pack`
-   - `Slim Petite`
-   - `Thick & Soft Curves`
+   - **Live 200 ms hot-reload:** assign gender-matched presets to Lucia, Mandy, Vicky, or Jason in the app and watch them update live in-game without restarting.
+4. **Included 12-Preset Starter Pack** (`starter-presets/` — 7 Female + 5 Male)
+   - **Female (Lucia / Mandy / Vicki):** `CBBE Curvy Hourglass`, `Bombshell Voluptuous`, `Fit Fantasy Body v3 - Preset`, `Vicky Custom`, `Fit Athletic Six-Pack`, `Slim Petite`, `Thick & Soft Curves`
+   - **Male (Jason — WIP):** `Jason Muscular Bulk`, `Jason Shredded Athletic`, `Jason Heavy Brawler`, `Jason Lean Runner`, `Jason Hung Alpha`
 
 ---
 
@@ -44,16 +40,16 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 ## Quick Install
 
 ### Option A: 1-Click via BBC Mod Manager (Recommended)
-Install or update via **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/releases/latest)** — includes `vi_body.dll`, the 7-preset female starter pack, and `VI-Body-Preset-Installer.exe`.
+Install or update via **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/releases/latest)** — includes `vi_body.dll`, the 12-preset starter pack (7 female + 5 male), and `VI-Body-Preset-Installer.exe`.
 
 ### Option B: Manual Install (VODKA or LARP)
 1. Make sure you have the universal BBC Mods loader (`xinput1_4.dll` + `bbc_mods.dll`) installed in your VODKA root (or LARP `bin\`).
-2. Download **`VICBBE-v1.0.2.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
+2. Download **`VICBBE-v1.1.0.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
    - `mods/vi_body.dll`
-   - `mods/body_studio/presets/*.json` (7 starter presets — only copy files you don't already have if upgrading)
+   - `mods/body_studio/presets/*.json` (12 starter presets — only copy files you don't already have if upgrading)
    - `VI-Body-Preset-Installer.exe`
 3. *(Required once for Mandy's chest areolas — needed for both `VICBBE` and `VISF`):* Run **`Mandy-Areola-Patcher.exe`** (or click **Apply Mandy Areola Patch** in BBC Mod Manager).
-4. Launch the game and open any female character's **Safehouse Wardrobe**:
+4. Launch the game and open **Lucia's or Jason's Safehouse Wardrobe**:
    - **`OUTFITS → Naked`** to preview & equip 100% nude.
    - **`BODY STUDIO`** tab to cycle presets (`Left / Right`), scrub live body sliders, and click **`Save New Preset`** or **`Save Preset`** to create/save your own custom presets right inside the menu.
    - Run **`VI-Body-Preset-Installer.exe`** anytime to drag & drop new Skyrim CBBE / 3BA / OBody `.xml` or `.zip` presets from Nexus Mods!

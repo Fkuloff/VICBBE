@@ -39,7 +39,7 @@ jobs:
       - name: Test & build vi_body.dll and VI-Body-Preset-Installer.exe
         shell: pwsh
         run: |
-          cargo test -p body-core -p preset-installer
+          cargo test --workspace
           cargo build --release -p vi-body -p preset-installer
 
       - name: Package release archive
@@ -63,11 +63,35 @@ jobs:
           $tag = "${{ steps.ver.outputs.tag }}"
           $ver = "${{ steps.ver.outputs.version }}"
           $assets = @("dist/VICBBE-v$ver.zip", "dist/vi_body.dll", "dist/VI-Body-Preset-Installer.exe")
+          $notesFile = $null
+          if (Test-Path "PATCH-NOTES.md") {
+            # Post ONLY the latest release section (everything before the first `---` divider).
+            $latestLines = @()
+            foreach ($line in (Get-Content -Path "PATCH-NOTES.md" -Encoding UTF8)) {
+              if ($line.Trim() -eq "---" -and $latestLines.Count -gt 0) { break }
+              $latestLines += $line
+            }
+            $latestBody = ($latestLines -join "`n").Trim()
+            if ($latestBody.Length -gt 0) {
+              $latestBody += "`n`n*Full history: [PATCH-NOTES.md](https://github.com/fxceless/VICBBE/blob/main/PATCH-NOTES.md)*`n"
+              Set-Content -Path "dist/RELEASE-NOTES.md" -Value $latestBody -Encoding UTF8 -NoNewline
+              $notesFile = "dist/RELEASE-NOTES.md"
+            }
+          }
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --clobber
+            if ($notesFile) {
+              gh release edit $tag --notes-file $notesFile
+            }
           } else {
-            gh release create $tag @assets `
-              --title "VICBBE $tag (Women Only — CBBE Body Studio + Naked Wardrobe + Preset Installer)" `
-              --notes-file "README.md"
+            if ($notesFile) {
+              gh release create $tag @assets `
+                --title "VICBBE $tag (Lucia, Mandy, Vicki & Jason WIP — Body Studio + Naked Wardrobe + Preset Installer)" `
+                --notes-file $notesFile
+            } else {
+              gh release create $tag @assets `
+                --title "VICBBE $tag (Lucia, Mandy, Vicki & Jason WIP — Body Studio + Naked Wardrobe + Preset Installer)" `
+                --notes "VICBBE $tag"
+            }
           }
