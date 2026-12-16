@@ -1,3 +1,19 @@
+## VICBBE v1.3.0 (WIP) — Calf Bone + Native Skin Details (Cellulite, Stretchmarks, Tanlines) & 3D Body Hair
+
+- **Native Skin Overlays (WIP — Live in Wardrobe `BODY STUDIO` & Pause Menu → `Mod Settings` → `Body: Skin & Hair`):**
+  - **Cellulite (`0–100%`):** native GTA 6 lower-body tangent-normal dimpling (`0xA4C3_F474`) on thighs, hips, and glutes.
+  - **Stretchmarks (`0–100%` + Area selector):** native pure-normal stretchmarks (`Hips & Thighs`, `Hips & Butt`, or `Full Body`).
+  - **Tanlines & Sunburn (`0–100%` + Style selector):** native Mode 4 chromophore silhouettes (`Bikini`, `Halter Bikini`, `Tank & Shorts`, `Crop & Bikini`, `Sunburn Bikini`) dynamically calibrated at runtime against each character's real `CSkinTone` (`0x1427BE5E0` / `0x1427BE570`) and GTA 6's `skinalbedolut` 3D LUT — producing warm golden-bronze tanlines across Mandy, Vicky, Lucia, and Jason while leaving native Mode 5 areolae/nipples 100% untouched.
+- **Native 3D Strand Body Hair (WIP — Live in Wardrobe `BODY STUDIO` & Pause Menu → `Mod Settings` → `Body: Skin & Hair`):**
+  - **Pubic Hair (`Default`, `Shaved`, `Light`, `Natural`, `Full Bush`) + 22 Native Hair Colors:** equips native GTA 6 3D pubic hair strands (`0x7E84_3F4D`, `0x1058_A252`, `0x3ABE_D547` / male `mr1` variants) with live `ResolveStrandHair` (`0x053F_FD00`) color-set overrides.
+  - **Armpit Hair (`Default`, `Shaved`, `Stubble`, `Light`, `Regular`, `Thick`) + 22 Native Hair Colors:** equips native 3D armpit hair (`0x86E0_5E94` / male `mr1` variants) with native `Shave_Bodyhair` trim length presets, `lod_presets` thickness scaling, and cached head-hair color fallback.
+- **Stage 1 Calf Sculpting & Lower-Body Slider Fixes:**
+  - Added **`Calf Hyper Bone`** (`BM_L_Calf` / `BM_R_Calf` radial bone scaling with child bone propagation and `GM_L01_*_Calf*` garment refit) alongside uncapped `gcweightcalf` / `gcmusclecalf` ranges.
+  - Fixed lower-body & tone sliders not visibly refreshing normal tiers (`LookupFlex31266` + `ApplyBodyshape` rig sync) and removed the 100% slider clamp bug.
+- **Full Compatibility Preserved:** includes **VI OBody** (v1.2.0 native real-time NPC body switcher & world auto-distribution) and **Jason Wardrobe Body Studio (WIP)** (v1.1.0) with strict male/female preset isolation.
+
+---
+
 ## VICBBE v1.2.0 — VI OBody Native Real-Time NPC Body Switcher & World Auto-Distribution
 
 - **VI OBody Native Floating NPC Preset Switcher (`O` on Keyboard / `LB + D-Pad Down` on Controller):**

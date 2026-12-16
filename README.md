@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide & Naked Wardrobe for GTA 6
 
-**`v1.2.0`** — Supports **Lucia, Mandy, Vicki, Jason (WIP), and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation.
+**`v1.3.0` (WIP)** — Supports **Lucia, Mandy, Vicki, Jason (WIP), and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation, plus **Calf Bone, Native Skin Details (Cellulite, Stretchmarks, Tanlines), and 3D Pubic/Armpit Hair (WIP)**.
 
 Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, compatible with **BBC Mods** and **VISF**).
 
@@ -14,8 +14,8 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 1. **Native In-Game `WARDROBE → BODY STUDIO` Tab** (`mods/vi_body.dll`)
    - Live real-time body sculpting & preset switching directly inside GTA 6's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant in-place live text & 3D body updates on Left/Right without losing slider focus).
    - Native **`Save New Preset`**, **`Save Preset`**, and **`Delete Custom Preset`** buttons right inside the Wardrobe **`BODY STUDIO`** menu (plus **`Save as New Preset`** in Pause Menu → `Mod Settings` → `Body Studio`) so you can create, save, and manage multiple custom presets in-game.
-   - Native GTA 6 `Body_Shapes` morphs + bone sculpting + sculpted skin normal tiers (`Smooth`, `Athletic`, `Six-Pack Abs`, `Heavy`, or `Auto`).
-   - **Strict gender separation:** female presets & sliders (31 rows) are strictly isolated to **Lucia, Mandy, and Vicki**, while male presets & sliders (34 rows, including male musculature + anatomy) are strictly isolated to **Jason**.
+   - Native GTA 6 `Body_Shapes` morphs + bone sculpting (including **Calf Hyper Bone**) + sculpted skin normal tiers (`Smooth`, `Athletic`, `Six-Pack Abs`, `Heavy`, or `Auto`) + **WIP Native Skin Overlays** (**Cellulite**, **Stretchmarks**, **Tanlines / Sunburn**) and **3D Strand Body Hair** (**Pubic Hair** & **Armpit Hair** with 22 native hair colors).
+   - **Strict gender separation:** female presets & sliders are strictly isolated to **Lucia, Mandy, and Vicki**, while male presets & sliders (including male musculature + anatomy) are strictly isolated to **Jason**.
    - Saves per-character auto-load presets for **Lucia**, **Mandy**, **Vicky**, and **Jason** (including world, cutscene, and VISF NPCs).
 2. **Native In-Game `WARDROBE → OUTFITS → Naked` Option (100% Standalone Anatomy)**
    - Appears natively inside the Safehouse Wardrobe `OUTFITS` tab for **Lucia, Mandy, Vicki, and Jason**.
@@ -51,7 +51,7 @@ Install or update via **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/r
 
 ### Option B: Manual Install (VODKA or LARP)
 1. Make sure you have the universal BBC Mods loader (`xinput1_4.dll` + `bbc_mods.dll`) installed in your VODKA root (or LARP `bin\`).
-2. Download **`VICBBE-v1.2.0.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
+2. Download **`VICBBE-v1.3.0.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
    - `mods/vi_body.dll`
    - `mods/body_studio/presets/*.json` (12 starter presets — only copy files you don't already have if upgrading)
    - `VI-Body-Preset-Installer.exe`
