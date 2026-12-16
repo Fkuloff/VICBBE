@@ -1,4 +1,4 @@
-# VICBBE — Native CBBE / BodySlide & Naked Wardrobe for GTA 6
+# VICBBE — Native CBBE / BodySlide & Naked Wardrobe for an Xbox title
 
 **`v1.3.0` (WIP)** — Supports **Lucia, Mandy, Vicki, Jason (WIP), and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation, plus **Calf Bone, Native Skin Details (Cellulite, Stretchmarks, Tanlines), and 3D Pubic/Armpit Hair (WIP)**.
 
@@ -12,9 +12,9 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 ## Features
 
 1. **Native In-Game `WARDROBE → BODY STUDIO` Tab** (`mods/vi_body.dll`)
-   - Live real-time body sculpting & preset switching directly inside GTA 6's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant in-place live text & 3D body updates on Left/Right without losing slider focus).
+   - Live real-time body sculpting & preset switching directly inside the game's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant in-place live text & 3D body updates on Left/Right without losing slider focus).
    - Native **`Save New Preset`**, **`Save Preset`**, and **`Delete Custom Preset`** buttons right inside the Wardrobe **`BODY STUDIO`** menu (plus **`Save as New Preset`** in Pause Menu → `Mod Settings` → `Body Studio`) so you can create, save, and manage multiple custom presets in-game.
-   - Native GTA 6 `Body_Shapes` morphs + bone sculpting (including **Calf Hyper Bone**) + sculpted skin normal tiers (`Smooth`, `Athletic`, `Six-Pack Abs`, `Heavy`, or `Auto`) + **WIP Native Skin Overlays** (**Cellulite**, **Stretchmarks**, **Tanlines / Sunburn**) and **3D Strand Body Hair** (**Pubic Hair** & **Armpit Hair** with 22 native hair colors).
+   - native in-game `Body_Shapes` morphs + bone sculpting (including **Calf Hyper Bone**) + sculpted skin normal tiers (`Smooth`, `Athletic`, `Six-Pack Abs`, `Heavy`, or `Auto`) + **WIP Native Skin Overlays** (**Cellulite**, **Stretchmarks**, **Tanlines / Sunburn**) and **3D Strand Body Hair** (**Pubic Hair** & **Armpit Hair** with 22 native hair colors).
    - **Strict gender separation:** female presets & sliders are strictly isolated to **Lucia, Mandy, and Vicki**, while male presets & sliders (including male musculature + anatomy) are strictly isolated to **Jason**.
    - Saves per-character auto-load presets for **Lucia**, **Mandy**, **Vicky**, and **Jason** (including world, cutscene, and VISF NPCs).
 2. **Native In-Game `WARDROBE → OUTFITS → Naked` Option (100% Standalone Anatomy)**
@@ -23,11 +23,11 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
    - **Automatic standalone pack streaming & genital whitelisting** (no VISF required): streams and equips exact character-matched 3D nipples, areolas, pubic hair, and skin-tone-matched vaginas for **Lucia** (`0xC4A5_0FF5` / `0x5BA5_864B`), **Mandy** (`0x768F_20FB` / `0x1EE1_EFB2`), and **Vicki** (`0xC4F3_ABEA` / `0xB6EB_5CA8` / `0x0D0F_4C0D` / `0xCE4D_EE0E`).
    - Stays naked when switching over to **`BODY STUDIO`** to sculpt your body and after exiting the Wardrobe.
 3. **VI OBody — Native Real-Time NPC Body Switcher & World Auto-Distribution**
-   - Stare at any female NPC in the world (or open on yourself as Lucia / Mandy / Vicki) and press **`O`** on keyboard or **`LB + D-Pad Down`** on controller to open GTA 6's native floating scrollable CBBE preset list right in free-roam.
+   - Stare at any female NPC in the world (or open on yourself as Lucia / Mandy / Vicki) and press **`O`** on keyboard or **`LB + D-Pad Down`** on controller to open the game's native floating scrollable CBBE preset list right in free-roam.
    - Scroll to preview every installed CBBE preset live in real time while the targeted NPC holds still in front of you; press **`A` / `Enter` / Click** to apply, **`B` / `Esc`** to cancel and revert cleanly, or use **`Save Preset For This NPC Model`**, **`Random`**, **`Switch Target`**, and **`Vanilla Stock`**.
    - Customize keybinds, stare range, hold-still, and optional **World Auto-Distribution (Female NPCs)** directly under **Pause Menu → `Mod Settings` → `OBody: NPC Switcher`**.
 4. **Noob-Friendly `VI-Body-Preset-Installer.exe`**
-   - Drag & drop (or browse) **any Skyrim CBBE / 3BA / BHUNP / UNP / HIMBO / OBody `.xml`, Nexus `.zip` archive, `.json`, or preset pack folder** straight into GTA 6!
+   - Drag & drop (or browse) **any Skyrim CBBE / 3BA / BHUNP / UNP / HIMBO / OBody `.xml`, Nexus `.zip` archive, `.json`, or preset pack folder** straight into the game!
    - **Additive & non-destructive:** adds new presets alongside your existing installed body types without wiping your library or assignments (only seeds the starter pack if your presets folder is empty).
    - **Live 200 ms hot-reload:** assign gender-matched presets to Lucia, Mandy, Vicky, or Jason in the app and watch them update live in-game without restarting (and newly imported female presets appear live in OBody too).
 5. **Included 12-Preset Starter Pack** (`starter-presets/` — 7 Female + 5 Male)
@@ -39,7 +39,7 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 ## Required One-Time Patch: Mandy Chest Areolas (Required for BOTH VICBBE & VISF)
 
 - **Lucia & Vicki:** Full nude anatomy (nipples, areolas, and skin-tone-matched vagina) works **100% automatically out of the box** — zero texture patches required.
-- **Mandy:** VICBBE automatically streams, whitelists, and equips Mandy's 3D nipples (`0x768F_20FB`) and skin-tone-matched vagina (`0x1EE1_EFB2`), **but** stock GTA 6 ships Mandy's chest diffuse texture (`#988` inside `data\ttdb\peds\ttdb_peds_1_3.ttpf`) with smooth, unpainted skin over the chest area.
+- **Mandy:** VICBBE automatically streams, whitelists, and equips Mandy's 3D nipples (`0x768F_20FB`) and skin-tone-matched vagina (`0x1EE1_EFB2`), **but** stock game ships Mandy's chest diffuse texture (`#988` inside `data\ttdb\peds\ttdb_peds_1_3.ttpf`) with smooth, unpainted skin over the chest area.
 - **Required for BOTH `VICBBE` standalone and `VISF`:** Run **`Mandy-Areola-Patcher.exe`** (available in **[VISF Releases](https://github.com/fxceless/VISF/releases/latest)**) — **or** click **Apply Mandy Areola Patch** inside **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/releases/latest)** — **once** (takes ~2 seconds, saves `ttdb_peds_1_3.ttpf.bbc-orig`, 1-click Restore anytime). Apply it once and **both** `VICBBE` and `VISF` automatically use the patched chest areolas.
 
 ---

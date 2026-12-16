@@ -1,10 +1,10 @@
 ## VICBBE v1.3.2 — Native Body Sweat & Glossy Body Oil (All Characters)
 
 - **Native Body Sweat (`0–100%`, Live Per-Frame — Zero Reload):**
-  - Hooked `UpdatePedShaderInstance` (`0x050B_59F0`) + `MarkInstanceBufDirty` (`0x050B_6BD0`) to drive GTA 6's native per-ped sweat shader parameter (`3b316b01 + 0x6C`), activating `MS_PedTransformPreSkinD` vertex-masked sweat and `PS_DeferredPedTexturedNC` Mode 9 anatomical sweat zones & glistening clearcoat sheen without soaking clothes.
+  - Hooked `UpdatePedShaderInstance` (`0x050B_59F0`) + `MarkInstanceBufDirty` (`0x050B_6BD0`) to drive the game's native per-ped sweat shader parameter (`3b316b01 + 0x6C`), activating `MS_PedTransformPreSkinD` vertex-masked sweat and `PS_DeferredPedTexturedNC` Mode 9 anatomical sweat zones & glistening clearcoat sheen without soaking clothes.
   - Updates immediately as you slide `0–100%` and automatically restores natural gameplay sweat & drying at `0%`.
 - **Native Body Oil (`0–100%`, Skin-Only Glossy Film):**
-  - Injects GTA 6's native Skin Overlay Mode 7 roughness presets (`0x9E0C_FF2E` Upper, `0x8542_9D5C` Lower, and `0x33C3_BE42` Head/Neck at `55%` strength for a seamless neck transition) and hooks `PackMode7Overlays` (`0x00AD_1D90`) to apply retail mirror-gloss roughness (`0x37A5_9AD2_8D73_8CAD`, mean `0.028`) uniformly across skin only (never clothes, hair, or skin albedo) with zero waist or neck seams.
+  - Injects the game's native Skin Overlay Mode 7 roughness presets (`0x9E0C_FF2E` Upper, `0x8542_9D5C` Lower, and `0x33C3_BE42` Head/Neck at `55%` strength for a seamless neck transition) and hooks `PackMode7Overlays` (`0x00AD_1D90`) to apply retail mirror-gloss roughness (`0x37A5_9AD2_8D73_8CAD`, mean `0.028`) uniformly across skin only (never clothes, hair, or skin albedo) with zero waist or neck seams.
 - **Full Native UI & Preset Persistence (Lucia, Mandy, Vicky & Jason):**
   - Added **`Body Sweat`** and **`Body Oil`** sliders (`0–100%`, KB+M & controller) to Safehouse Wardrobe → **`BODY STUDIO`** (`53` female rows) and Pause Menu → **`Mod Settings → Body: Skin & Hair`**, persisted in presets and stackable cleanly together.
 
@@ -26,11 +26,11 @@
 ## VICBBE v1.3.0 (WIP) — Calf Bone + Native Skin Details (Cellulite, Stretchmarks, Tanlines) & 3D Body Hair
 
 - **Native Skin Overlays (WIP — Live in Wardrobe `BODY STUDIO` & Pause Menu → `Mod Settings` → `Body: Skin & Hair`):**
-  - **Cellulite (`0–100%`):** native GTA 6 lower-body tangent-normal dimpling (`0xA4C3_F474`) on thighs, hips, and glutes.
+  - **Cellulite (`0–100%`):** native in-game lower-body tangent-normal dimpling (`0xA4C3_F474`) on thighs, hips, and glutes.
   - **Stretchmarks (`0–100%` + Area selector):** native pure-normal stretchmarks (`Hips & Thighs`, `Hips & Butt`, or `Full Body`).
-  - **Tanlines & Sunburn (`0–100%` + Style selector):** native Mode 4 chromophore silhouettes (`Bikini`, `Halter Bikini`, `Tank & Shorts`, `Crop & Bikini`, `Sunburn Bikini`) dynamically calibrated at runtime against each character's real `CSkinTone` (`0x1427BE5E0` / `0x1427BE570`) and GTA 6's `skinalbedolut` 3D LUT — producing warm golden-bronze tanlines across Mandy, Vicky, Lucia, and Jason while leaving native Mode 5 areolae/nipples 100% untouched.
+  - **Tanlines & Sunburn (`0–100%` + Style selector):** native Mode 4 chromophore silhouettes (`Bikini`, `Halter Bikini`, `Tank & Shorts`, `Crop & Bikini`, `Sunburn Bikini`) dynamically calibrated at runtime against each character's real `CSkinTone` (`0x1427BE5E0` / `0x1427BE570`) and the game's `skinalbedolut` 3D LUT — producing warm golden-bronze tanlines across Mandy, Vicky, Lucia, and Jason while leaving native Mode 5 areolae/nipples 100% untouched.
 - **Native 3D Strand Body Hair (WIP — Live in Wardrobe `BODY STUDIO` & Pause Menu → `Mod Settings` → `Body: Skin & Hair`):**
-  - **Pubic Hair (`Default`, `Shaved`, `Light`, `Natural`, `Full Bush`) + 22 Native Hair Colors:** equips native GTA 6 3D pubic hair strands (`0x7E84_3F4D`, `0x1058_A252`, `0x3ABE_D547` / male `mr1` variants) with live `ResolveStrandHair` (`0x053F_FD00`) color-set overrides.
+  - **Pubic Hair (`Default`, `Shaved`, `Light`, `Natural`, `Full Bush`) + 22 Native Hair Colors:** equips native in-game 3D pubic hair strands (`0x7E84_3F4D`, `0x1058_A252`, `0x3ABE_D547` / male `mr1` variants) with live `ResolveStrandHair` (`0x053F_FD00`) color-set overrides.
   - **Armpit Hair (`Default`, `Shaved`, `Stubble`, `Light`, `Regular`, `Thick`) + 22 Native Hair Colors:** equips native 3D armpit hair (`0x86E0_5E94` / male `mr1` variants) with native `Shave_Bodyhair` trim length presets, `lod_presets` thickness scaling, and cached head-hair color fallback.
 - **Stage 1 Calf Sculpting & Lower-Body Slider Fixes:**
   - Added **`Calf Hyper Bone`** (`BM_L_Calf` / `BM_R_Calf` radial bone scaling with child bone propagation and `GM_L01_*_Calf*` garment refit) alongside uncapped `gcweightcalf` / `gcmusclecalf` ranges.
@@ -42,7 +42,7 @@
 ## VICBBE v1.2.0 — VI OBody Native Real-Time NPC Body Switcher & World Auto-Distribution
 
 - **VI OBody Native Floating NPC Preset Switcher (`O` on Keyboard / `LB + D-Pad Down` on Controller):**
-  - Look directly at any female NPC in the world (street NPCs, club/Fappages NPCs, story characters — or yourself when playing as Lucia, Mandy, or Vicki) and press **`O`** (or **`LB + D-Pad Down`**) to open GTA 6's native translucent floating scrollable list (`generic_dynamic_list`) while keeping the NPC live in 3D right in front of you.
+  - Look directly at any female NPC in the world (street NPCs, club/Fappages NPCs, story characters — or yourself when playing as Lucia, Mandy, or Vicki) and press **`O`** (or **`LB + D-Pad Down`**) to open the game's native translucent floating scrollable list (`generic_dynamic_list`) while keeping the NPC live in 3D right in front of you.
   - **Real-time live morph preview:** scrolling through installed CBBE presets morphs the targeted NPC live on every row highlight (`EV_ITEM_FOCUSED`) with native Keyboard, Mouse, Xbox, and DualSense controls; pressing **`A` / `Enter` / Click** commits the preset and closes cleanly, while **`B` / `Esc` / Right-Click** cancels and restores her exact original vanilla/pre-preview body shape.
   - **Hold Targeted NPC Still:** gently pauses only the targeted NPC while you browse presets so she doesn't walk away mid-preview (configurable toggle).
   - **In-window actions:** `Random Installed CBBE Preset`, `Save Preset For This NPC Model` (persisted in `mods/body_studio/obody.json` by `model_key64` or `assignments.json` for story slots), `Switch Target` (toggle between stared NPC and playable female character), and `Vanilla Stock (Reset)`.
@@ -56,7 +56,7 @@
 ## VICBBE v1.1.0 — Jason Body Studio (WIP) & Strict Gender Isolation
 
 - **Native Jason Safehouse Wardrobe `BODY STUDIO` & `OUTFITS → Naked` (WIP):**
-  - Injects natively into **both** GTA 6 Safehouse Wardrobe catalog roots: Jason (`0x5843_69CB`) and Lucia / Mandy / Vicki (`0xD1F7_F979`).
+  - Injects natively into **both** the Xbox title Safehouse Wardrobe catalog roots: Jason (`0x5843_69CB`) and Lucia / Mandy / Vicki (`0xD1F7_F979`).
   - Jason's `BODY STUDIO` tab provides **34 male-only rows** (pecs, chest fullness, shoulders, back/lats, neck/traps, biceps, triceps, forearms, abs/core, obliques, belly/waist, love handles, glutes, hips, thighs, calves, waist/thigh bone scale, plus male anatomy: penis length/girth/head & scrotum size, skin normal tier, uncapped limits, and Save/Create/Delete Preset).
   - Native `OUTFITS → Naked` works cleanly on Jason as well as Lucia, Mandy, and Vicki — including equipping Naked and tabbing directly back to `BODY STUDIO` to sculpt live at 60 FPS.
 - **Strict Male / Female Preset & Slider Isolation:**
