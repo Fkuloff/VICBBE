@@ -1,3 +1,15 @@
+## VICBBE v1.3.2 — Native Body Sweat & Glossy Body Oil (All Characters)
+
+- **Native Body Sweat (`0–100%`, Live Per-Frame — Zero Reload):**
+  - Hooked `UpdatePedShaderInstance` (`0x050B_59F0`) + `MarkInstanceBufDirty` (`0x050B_6BD0`) to drive GTA 6's native per-ped sweat shader parameter (`3b316b01 + 0x6C`), activating `MS_PedTransformPreSkinD` vertex-masked sweat and `PS_DeferredPedTexturedNC` Mode 9 anatomical sweat zones & glistening clearcoat sheen without soaking clothes.
+  - Updates immediately as you slide `0–100%` and automatically restores natural gameplay sweat & drying at `0%`.
+- **Native Body Oil (`0–100%`, Skin-Only Glossy Film):**
+  - Injects GTA 6's native Skin Overlay Mode 7 roughness presets (`0x9E0C_FF2E` Upper, `0x8542_9D5C` Lower, and `0x33C3_BE42` Head/Neck at `55%` strength for a seamless neck transition) and hooks `PackMode7Overlays` (`0x00AD_1D90`) to apply retail mirror-gloss roughness (`0x37A5_9AD2_8D73_8CAD`, mean `0.028`) uniformly across skin only (never clothes, hair, or skin albedo) with zero waist or neck seams.
+- **Full Native UI & Preset Persistence (Lucia, Mandy, Vicky & Jason):**
+  - Added **`Body Sweat`** and **`Body Oil`** sliders (`0–100%`, KB+M & controller) to Safehouse Wardrobe → **`BODY STUDIO`** (`53` female rows) and Pause Menu → **`Mod Settings → Body: Skin & Hair`**, persisted in presets and stackable cleanly together.
+
+---
+
 ## VICBBE v1.3.1 — Lucia Steroid Bodybuilder (Lv4 & Lv5 Native Normals, Full Female Muscle Sliders & Buff Starter Presets)
 
 - **Native Tier 4 & Tier 5 Bodybuilder Sculpted Normal/Cavity Maps (`0x31266ed5`):**

@@ -87,11 +87,11 @@ jobs:
           } else {
             if ($notesFile) {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Female Bodybuilder (Lv4/Lv5 Normals & Upper-Body Sliders) + Skin Details & VI OBody" `
+                --title "VICBBE $tag — Native Body Sweat & Glossy Body Oil + Bodybuilder & VI OBody" `
                 --notes-file $notesFile
             } else {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Female Bodybuilder (Lv4/Lv5 Normals & Upper-Body Sliders) + Skin Details & VI OBody" `
+                --title "VICBBE $tag — Native Body Sweat & Glossy Body Oil + Bodybuilder & VI OBody" `
                 --notes "VICBBE $tag"
             }
           }
