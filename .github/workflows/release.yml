@@ -87,11 +87,11 @@ jobs:
           } else {
             if ($notesFile) {
               gh release create $tag @assets `
-                --title "VICBBE $tag (WIP — Skin Details, 3D Body Hair, Calf Bone + VI OBody + Body Studio)" `
+                --title "VICBBE $tag — Female Bodybuilder (Lv4/Lv5 Normals & Upper-Body Sliders) + Skin Details & VI OBody" `
                 --notes-file $notesFile
             } else {
               gh release create $tag @assets `
-                --title "VICBBE $tag (WIP — Skin Details, 3D Body Hair, Calf Bone + VI OBody + Body Studio)" `
+                --title "VICBBE $tag — Female Bodybuilder (Lv4/Lv5 Normals & Upper-Body Sliders) + Skin Details & VI OBody" `
                 --notes "VICBBE $tag"
             }
           }
