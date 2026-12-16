@@ -87,12 +87,14 @@ pub const ENTRY_BUILD_SKIN_OVERLAYS_ALT: &[u8] = &[
 ];
 
 /// Verified 1.0.2.1 Mode 4 GPU skin-overlay packer (`0x140AD13A0`, called from `0x140AD0C10` inside
-/// `BuildSkinOvTexDesc` `0x1410D5320`) + skin-tone LUT resolver (`0x140392300`).
+/// `BuildSkinOvTexDesc` `0x1410D5320`) + read-only `CSkinTone` (`0x1427BE5E0`) / `CSkinBase`
+/// (`0x1427BE570`) record lookups for live chromophore calibration (`0x141922500`).
 pub const RVA_PACK_MODE4_OVERLAYS: usize = 0x00AD_13A0;
 pub const ENTRY_PACK_MODE4_OVERLAYS: &[u8] = &[
     0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x38,
 ];
-pub const RVA_RESOLVE_SKIN_TONE: usize = 0x0039_2300;
+pub const RVA_LOOKUP_SKIN_TONE_RECORD: usize = 0x027B_E5E0;
+pub const RVA_LOOKUP_SKIN_BASE_RECORD: usize = 0x027B_E570;
 
 /// Verified 1.0.2.1 strand-hair color & length resolver (`0x1453FFD00`) + color/matmap validators.
 pub const RVA_RESOLVE_STRAND_HAIR: usize = 0x053F_FD00;

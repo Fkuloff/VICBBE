@@ -74,11 +74,16 @@ const LOD_DEFAULT: u32 = 0xE4DF_46D5;  // Default (TargetThickness 1.50, Distanc
 const MATMAP_SHORT_LOWGLOSS: u32 = 0x5DA7_7A20; // verified matmap on Lucia's working pubic hair 0x1058a252
 const FALLBACK_HAIR_COLOR: u32 = 0xCBD4_7BDB;   // Dark Brown fallback if head hair hasn't resolved yet
 
-// Verified warm-pheomelanin `SKIN_TONE_TAG` (`0xC5984846`) from `packs.rpf` (`cs_mandy`: `[0.115, 0.000, 0.130]`).
-// In GTA 6's `skinalbedolut`, `melanin_blend = 0.0` (pheomelanin) yields a warm golden-bronze multiplier
-// (`R > G > B`, R/B ≈ 1.46) across all skin albedos, whereas `melanin_blend >= 0.5` (Lucia's unset
-// default `tone=0` or Vicky's `0xEFA5445E` with `blend=1.0`) desaturates into cool ash-grey (`B >= R`).
-const SKIN_TONE_WARM_TAN: u32 = 0xC957_5610;
+// Verified retail `CSkinTone` (`27a7a4ef`, wardrobe tag `0x0D6D_E047`) hashes from `data.rpf` / live logs.
+// IMPORTANT: Never overwrite `[out_obj + 0x2D4]` (`CSkinTone`) on a ped — Mode 5 overlays (including
+// areola/nipple pigmentation) evaluate against the ped's real `CSkinTone`, so replacing Vicky's
+// `0xEFA5_445E` with Mandy's `0xC957_5610` turns her brown nipples red! Instead we read the ped's
+// untouched `[melanin, melanin_blend, hemoglobin]` via `0x1427BE5E0` + `0x1427BE570` (`0x141922500`)
+// and compute a calibrated Mode 4 `delta_chromo` that produces the exact same warm golden-bronze
+// `skinalbedolut` ratio on top of each character's own skin tone while leaving nipples 100% untouched.
+const SKIN_TONE_MANDY: u32 = 0xC957_5610;   // [0.115, 0.000, 0.130]
+const SKIN_TONE_VICKY: u32 = 0xEFA5_445E;   // [0.169, 1.000, 0.002]
+const SKIN_TONE_DEFAULT: u32 = 0xAC23_15DA; // [0.080, 0.000, 0.130] (engine fallback)
 
 // Per-character packed `BodyDetails` (43-bit lock-free atomic snapshot, index 0..3 = Mandy/Vicky/Lucia/Jason).
 static DESIRED_PACKED: [AtomicU64; 4] = [
@@ -86,6 +91,13 @@ static DESIRED_PACKED: [AtomicU64; 4] = [
     AtomicU64::new(0),
     AtomicU64::new(0),
     AtomicU64::new(0),
+];
+// Live observed `[out_obj + 0x2D4]` `CSkinTone` hash per slot (read-only capture for Lucia/Jason).
+static LAST_SKIN_TONE: [AtomicU32; 4] = [
+    AtomicU32::new(0),
+    AtomicU32::new(0),
+    AtomicU32::new(0),
+    AtomicU32::new(0),
 ];
 static HEAD_HAIR_COLOR: [AtomicU32; 4] = [
     AtomicU32::new(0),
@@ -110,8 +122,18 @@ static ORIG_RESOLVE_STRAND_HAIR: AtomicUsize = AtomicUsize::new(0);
 
 static LOG_SKINOV_STREAM_BUDGET: AtomicU32 = AtomicU32::new(12);
 static LOG_SKINOV_BUILD_BUDGET: AtomicU32 = AtomicU32::new(24);
-static LOG_SKINOV_TONE_BUDGET: AtomicU32 = AtomicU32::new(16);
-static LOG_SKINOV_TAN_BUDGET: AtomicU32 = AtomicU32::new(24);
+static LOG_SKINOV_TONE_BUDGET: [AtomicU32; 4] = [
+    AtomicU32::new(4),
+    AtomicU32::new(4),
+    AtomicU32::new(4),
+    AtomicU32::new(4),
+];
+static LOG_SKINOV_TAN_BUDGET: [AtomicU32; 4] = [
+    AtomicU32::new(6),
+    AtomicU32::new(6),
+    AtomicU32::new(6),
+    AtomicU32::new(6),
+];
 static LOG_PUBIC_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_ARMPIT_BUDGET: AtomicU32 = AtomicU32::new(24);
 
@@ -304,30 +326,89 @@ fn target_armpit_lod_hash(style: ArmpitHairStyle) -> u32 {
     }
 }
 
-/// Skintone-calibrated Mode 4 tanline chromophore delta `[d_melanin, d_melanin_blend, d_hemoglobin]`
-/// paired with `SKIN_TONE_WARM_TAN` (`[0.115, 0.000, 0.130]`).
-/// Produces a warm golden-bronze albedo multiplier (`lin_ratio ≈ (0.76, 0.62, 0.52)`, `R/B ≈ 1.46`)
-/// that multiplies each character's real diffuse skin texture naturally (fair peach -> warm tan on
-/// Mandy, olive -> golden Latina bronze on Lucia, golden-brown -> rich deep caramel on Vicky) with
-/// zero ash-grey desaturation.
-fn tanline_delta_for_slot(slot: CharacterSlot) -> [f32; 3] {
-    match slot {
-        CharacterSlot::Mandy => [0.070, 0.0, 0.015],
-        CharacterSlot::Lucia => [0.070, 0.0, 0.015],
-        CharacterSlot::Vicky => [0.075, 0.0, 0.015],
-        CharacterSlot::Jason => [0.070, 0.0, 0.015],
+/// Reads the live runtime `[melanin, melanin_blend, hemoglobin]` triple for `tone_hash` from
+/// GTA 6's `CSkinTone` (`0x1427BE5E0`) and `CSkinBase` (`0x1427BE570`) tables, matching `0x141922500`.
+fn read_live_skin_chromo(tone_hash: u32) -> Option<[f32; 3]> {
+    let b = base();
+    if b == 0 || tone_hash == 0 {
+        return None;
     }
+    let lookup_tone: unsafe extern "system" fn(u32) -> usize =
+        unsafe { std::mem::transmute(b + rva::RVA_LOOKUP_SKIN_TONE_RECORD) };
+    let lookup_base: unsafe extern "system" fn(u32) -> usize =
+        unsafe { std::mem::transmute(b + rva::RVA_LOOKUP_SKIN_BASE_RECORD) };
+    let tone_ptr = unsafe { lookup_tone(tone_hash) };
+    if !is_valid_ptr(tone_ptr) {
+        return None;
+    }
+    let base_id = unsafe { rd::<u32>(tone_ptr + 0x20) }?;
+    let base_ptr = unsafe { lookup_base(base_id) };
+    if !is_valid_ptr(base_ptr) {
+        return None;
+    }
+    let b_mel = unsafe { rd::<f32>(base_ptr + 0x28) }?;
+    let b_blend = unsafe { rd::<f32>(base_ptr + 0x2C) }?;
+    let b_hemo = unsafe { rd::<f32>(base_ptr + 0x30) }?;
+    let d_mel = unsafe { rd::<f32>(tone_ptr + 0x24) }?;
+    let d_blend = unsafe { rd::<f32>(tone_ptr + 0x28) }?;
+    let d_hemo = unsafe { rd::<f32>(tone_ptr + 0x2C) }?;
+    if !b_mel.is_finite()
+        || !b_blend.is_finite()
+        || !b_hemo.is_finite()
+        || !d_mel.is_finite()
+        || !d_blend.is_finite()
+        || !d_hemo.is_finite()
+    {
+        return None;
+    }
+    Some([
+        (b_mel + d_mel).clamp(0.0, 1.0),
+        (b_blend + d_blend).clamp(0.0, 1.0),
+        (b_hemo + d_hemo).clamp(0.0, 1.0),
+    ])
 }
 
-/// Skintone-calibrated Mode 4 sunburn chromophore delta `[0.0, 0.0, d_hemoglobin]`
-/// paired with `SKIN_TONE_WARM_TAN` (clean warm pink-red sunburn, never purplish-grey).
-fn sunburn_delta_for_slot(slot: CharacterSlot) -> [f32; 3] {
-    match slot {
-        CharacterSlot::Mandy => [0.0, 0.0, 0.30],
-        CharacterSlot::Lucia => [0.0, 0.0, 0.32],
-        CharacterSlot::Vicky => [0.0, 0.0, 0.34],
-        CharacterSlot::Jason => [0.0, 0.0, 0.32],
-    }
+/// Resolves the character's untouched runtime `(tone_hash, [melanin, melanin_blend, hemoglobin])`.
+fn skin_base_chromo_for_slot(slot: CharacterSlot) -> (u32, [f32; 3]) {
+    let tone_hash = match slot {
+        // Mandy & Vicky share body meshes with ambient NPCs, so pin their proven character hashes.
+        CharacterSlot::Mandy => SKIN_TONE_MANDY,
+        CharacterSlot::Vicky => SKIN_TONE_VICKY,
+        // Lucia & Jason wear protagonist-exclusive body meshes; read live captured `[out_obj + 0x2D4]`.
+        CharacterSlot::Lucia | CharacterSlot::Jason => {
+            let captured = LAST_SKIN_TONE[slot_idx(slot)].load(Ordering::Relaxed);
+            if captured != 0 { captured } else { SKIN_TONE_DEFAULT }
+        }
+    };
+    let fallback = match slot {
+        CharacterSlot::Mandy => [0.115, 0.000, 0.130],
+        CharacterSlot::Vicky => [0.169, 1.000, 0.002],
+        CharacterSlot::Lucia | CharacterSlot::Jason => [0.080, 0.000, 0.130],
+    };
+    (tone_hash, read_live_skin_chromo(tone_hash).unwrap_or(fallback))
+}
+
+/// Calibrated Mode 4 tanline chromophore delta `[d_melanin, d_melanin_blend, d_hemoglobin]` solved
+/// directly against retail `skinalbedolut` (`32x16x16`) for the ped's untouched `base_chromo`.
+/// - Mandy (`[0.115, 0.000, 0.130]`) -> `[+0.070,  0.000, +0.015]` -> ratio `[0.759, 0.622, 0.521]` (R/B = 1.46)
+/// - Vicky (`[0.169, 1.000, 0.002]`) -> `[+0.082, -1.000, +0.080]` -> ratio `[0.764, 0.621, 0.520]` (R/B = 1.47)
+/// - Any mid-blend Lucia/Jason tone  -> pulls eumelanin `blend` to `0.0` so tanlines are always warm
+///   golden-bronze while leaving `[out_obj + 0x2D4]` (and Mode 5 nipples/areolae) 100% untouched!
+fn tanline_delta_for_base(base: [f32; 3]) -> [f32; 3] {
+    let [mel, blend, hemo] = base;
+    let d_blend = -blend;
+    let d_mel = (0.070 + 0.012 * blend - ((mel - 0.20).max(0.0) * 0.12)).clamp(0.045, 0.085);
+    let d_hemo = (0.082 - hemo).clamp(0.015, 0.080);
+    [d_mel, d_blend, d_hemo]
+}
+
+/// Calibrated Mode 4 sunburn chromophore delta solved against retail `skinalbedolut` for `base_chromo`.
+fn sunburn_delta_for_base(base: [f32; 3]) -> [f32; 3] {
+    let [_mel, blend, hemo] = base;
+    let d_blend = -0.80 * blend;
+    let d_mel = 0.030 * blend;
+    let d_hemo = (0.30 + 0.15 * blend + (0.10 - hemo).max(0.0) * 0.5).clamp(0.28, 0.48);
+    [d_mel, d_blend, d_hemo]
 }
 
 /// Classifies a worn body piece hash into `(CharacterSlot, zone)` where `zone = 1` (upper) or `2` (lower).
@@ -568,53 +649,15 @@ unsafe extern "system" fn hook_collect_skin_overlays(out_ped_data: usize, rdx: u
         p
     });
     unsafe { orig(out_ped_data, rdx, ped_var) };
-
-    // When Tanlines/Sunburn are active, bind the warm-pheomelanin LUT base `SKIN_TONE_WARM_TAN`
-    // (`0xC9575610`: `[0.115, 0.0, 0.130]`) for Mandy, Lucia, Vicky, and Jason so `skinalbedolut`
-    // evaluates a warm golden-bronze multiplier (`R > G > B`) on top of each character's own skin
-    // texture instead of desaturating Lucia (`tone=0`) and Vicky (`blend=1.0`) into ash-grey.
-    if let Some(slot) = identified {
-        if is_valid_ptr(out_ped_data) {
-            let details = desired_details(slot);
-            if details.tanlines > 0.0 && !matches!(details.tanlines_style, TanlinesStyle::Off) {
-                let cur_tone = unsafe { rd::<u32>(out_ped_data + 0x2E0) }.unwrap_or(0);
-                let cur_idx = unsafe { rd::<i32>(out_ped_data + 0x2E8) }.unwrap_or(-1);
-                let want_tone = SKIN_TONE_WARM_TAN;
-                let mut new_tone = cur_tone;
-                let mut new_idx = cur_idx;
-                if cur_tone != want_tone || cur_idx < 0 {
-                    let b = base();
-                    if b != 0 {
-                        let resolve_tone: unsafe extern "system" fn(u32) -> i32 =
-                            unsafe { std::mem::transmute(b + rva::RVA_RESOLVE_SKIN_TONE) };
-                        let resolved = unsafe { resolve_tone(want_tone) };
-                        if resolved >= 0 {
-                            unsafe {
-                                ((out_ped_data + 0x2E0) as *mut u32).write_unaligned(want_tone);
-                                ((out_ped_data + 0x2E8) as *mut i32).write_unaligned(resolved);
-                            }
-                            new_tone = want_tone;
-                            new_idx = resolved;
-                        }
-                    }
-                }
-                if LOG_SKINOV_TONE_BUDGET
-                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
-                    .is_ok()
-                {
-                    tracing::info!(
-                        "vi_body [skinov-tone]: slot={} tone={cur_tone:#010x}->{new_tone:#010x} lut_idx={cur_idx}->{new_idx}",
-                        slot.display_name()
-                    );
-                }
-            }
-        }
-    }
-
     CURRENT_SKINOV_SLOT.with(|c| c.set(prev));
 }
 
 // --- Hook 4: CollectSkinOverlaysAlt (`0x00FA_1350`) ---
+// Called at `0x1427BCB2A` immediately after `ApplySkinTone` (`0x1407C6C60` at `0x1427BCB1F`) with the
+// exact same `CPedVariationResult` (`out_obj`) and `ped_var`. `ApplySkinTone` writes the ped's
+// `0x0D6D_E047` `CSkinTone` hash into `[out_obj + 0x2D4]`, which `UpdatePedRenderState` (`0x1435B5866`)
+// resolves via `LookupSkinToneIndex` (`0x1427BE610`, hash map `0x14A9D61E0`) into `[ped_render_ext + 0x184]`
+// to select the GPU `skinalbedolut` base chromophore for Mode 4/5 overlays.
 unsafe extern "system" fn hook_collect_skin_overlays_alt(out_obj: usize, ped_var: usize) {
     let orig_addr = ORIG_COLLECT_SKIN_OVERLAYS_ALT.load(Ordering::Acquire);
     if orig_addr == 0 {
@@ -622,15 +665,42 @@ unsafe extern "system" fn hook_collect_skin_overlays_alt(out_obj: usize, ped_var
     }
     let orig: unsafe extern "system" fn(usize, usize) = unsafe { std::mem::transmute(orig_addr) };
 
-    let next_slot = identify_slot_from_ped_var(ped_var)
-        .map(|s| slot_idx(s) as u8)
-        .unwrap_or(u8::MAX);
+    let identified = identify_slot_from_ped_var(ped_var);
+    let next_slot = identified.map(|s| slot_idx(s) as u8).unwrap_or(u8::MAX);
     let prev = CURRENT_SKINOV_SLOT.with(|c| {
         let p = c.get();
         c.set(next_slot);
         p
     });
     unsafe { orig(out_obj, ped_var) };
+
+    // Read-only capture of `[out_obj + 0x2D4]` (`CSkinTone` hash written by `ApplySkinTone`
+    // `0x1407C6C60`). We NEVER overwrite `[out_obj + 0x2D4]` so Mode 5 overlays (nipples/areolae,
+    // freckles, blush) stay 100% original; `hook_pack_mode4_overlays` calibrates only the Mode 4
+    // tanline/sunburn delta against this exact untouched base chromophore.
+    if let Some(slot) = identified {
+        if is_valid_ptr(out_obj) {
+            let cur_tone = unsafe { rd::<u32>(out_obj + 0x2D4) }.unwrap_or(0);
+            let si = slot_idx(slot);
+            if cur_tone != 0 {
+                LAST_SKIN_TONE[si].store(cur_tone, Ordering::Relaxed);
+            }
+            let details = desired_details(slot);
+            if details.tanlines > 0.0 && !matches!(details.tanlines_style, TanlinesStyle::Off) {
+                if LOG_SKINOV_TONE_BUDGET[si]
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+                    .is_ok()
+                {
+                    let chromo = read_live_skin_chromo(cur_tone);
+                    tracing::info!(
+                        "vi_body [skinov-tone]: slot={} tone={cur_tone:#010x} (preserved) chromo={chromo:?}",
+                        slot.display_name()
+                    );
+                }
+            }
+        }
+    }
+
     CURRENT_SKINOV_SLOT.with(|c| c.set(prev));
 }
 
@@ -866,8 +936,10 @@ unsafe extern "system" fn hook_pack_mode4_overlays(
     }
 
     let base_ptr = unsafe { out_buf.add((offset_u16 as u16) as usize) };
-    let tan_d = tanline_delta_for_slot(slot);
-    let burn_d = sunburn_delta_for_slot(slot);
+    let (tone_hash, base_chromo) = skin_base_chromo_for_slot(slot);
+    let tan_d = tanline_delta_for_base(base_chromo);
+    let burn_d = sunburn_delta_for_base(base_chromo);
+    let si = slot_idx(slot);
 
     for e in 0..written {
         let entry = unsafe { base_ptr.add(e * 32) };
@@ -889,13 +961,16 @@ unsafe extern "system" fn hook_pack_mode4_overlays(
                 (entry.add(0x08) as *mut f32).write_unaligned(rep[1]);
                 (entry.add(0x0C) as *mut f32).write_unaligned(rep[2]);
             }
-            if LOG_SKINOV_TAN_BUDGET
+            if LOG_SKINOV_TAN_BUDGET[si]
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
                 .is_ok()
             {
                 tracing::info!(
-                    "vi_body [skinov-tan-tune]: slot={} kind={kind} delta=[{d0:.3},{d1:.3},{d2:.3}]->[{:.3},{:.3},{:.3}]",
+                    "vi_body [skinov-tan-tune]: slot={} tone={tone_hash:#010x} base=[{:.3},{:.3},{:.3}] kind={kind} delta=[{d0:.3},{d1:.3},{d2:.3}]->[{:.3},{:.3},{:.3}]",
                     slot.display_name(),
+                    base_chromo[0],
+                    base_chromo[1],
+                    base_chromo[2],
                     rep[0],
                     rep[1],
                     rep[2]
