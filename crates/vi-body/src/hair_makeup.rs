@@ -165,9 +165,11 @@ const SLOT_PIERCING_LIP: u32 = 0x0F32_7CC6;         // Lip hoops/multi
 const SLOT_PIERCING_BROW_L: u32 = 0xC003_799B;      // Left eyebrow bars/hoops
 const SLOT_PIERCING_BROW_R: u32 = 0x5C24_26FA;      // Right eyebrow bars/hoops
 const SLOT_TEETH_GRILLS: u32 = 0xB1B1_9590;         // Teeth / Grills (female & male)
-const SLOT_CHEST_HAIR: u32 = 0x7751_84B7;           // joaat("chesthair") — Jason 3D chest hair
-const SLOT_LEG_HAIR: u32 = 0x904B_B7CE;             // joaat("leghair") — Jason 3D leg hair
-const SLOT_FULL_BODY_HAIR: u32 = 0xA228_CC57;       // joaat("bodyhair") — Jason full body hair (male-only here)
+const SLOT_CHEST_HAIR: u32 = body_details::SLOT_CHEST_HAIR;             // joaat("chesthair") — Jason 3D chest & arm hair
+const SLOT_CHEST_HAIR_COLOR: u32 = body_details::SLOT_CHEST_HAIR_COLOR; // Jason chest & arm hair color
+const SLOT_LEG_HAIR: u32 = body_details::SLOT_LEG_HAIR;                 // joaat("leghair") — Jason 3D leg hair
+const SLOT_LEG_HAIR_COLOR: u32 = body_details::SLOT_LEG_HAIR_COLOR;     // Jason leg hair color
+const SLOT_FULL_BODY_HAIR: u32 = body_details::SLOT_FULL_BODY_HAIR;     // joaat("bodyhair") — Jason full body hair (male-only here)
 const SLOT_SKINTONE: u32 = body_details::SLOT_SKINTONE; // native unisex CSkinTone wardrobe slot (123 retail shades)
 const TAG_KEY_SKIN_TONE: u32 = 0x0D6D_E047;         // ItemDef tag key -> CSkinTone hash (`27a7a4ef`)
 
@@ -408,6 +410,9 @@ enum PendingGroomApply {
         face_only: bool,
         run_after_ms: u64,
     },
+    ClearAllBodyHair {
+        run_after_ms: u64,
+    },
 }
 
 struct HairMakeupState {
@@ -552,6 +557,41 @@ pub fn has_pending_skintone_apply(now_ms: u64) -> bool {
                 | PendingGroomApply::ApplySnapshot { .. }
         )))
         .unwrap_or(false)
+}
+
+/// Returns true while a manual Body Studio male body-hair edit or clear-all-body-hair job is pending
+/// so background persistence never races live scrolling.
+pub fn has_pending_bodyhair_apply() -> bool {
+    STATE
+        .try_lock()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|st| st.pending.as_ref()).map(|p| matches!(
+            p,
+            PendingGroomApply::ClearAllBodyHair { .. }
+                | PendingGroomApply::SetOption {
+                    cat: GroomCategory::ChestHair
+                        | GroomCategory::LegHair
+                        | GroomCategory::FullBodyHair,
+                    ..
+                }
+                | PendingGroomApply::RestoreCategory {
+                    cat: GroomCategory::ChestHair
+                        | GroomCategory::LegHair
+                        | GroomCategory::FullBodyHair,
+                    ..
+                }
+                | PendingGroomApply::ApplySnapshot { .. }
+        )))
+        .unwrap_or(false)
+}
+
+/// Returns the currently selected item hash for `cat` (`0` = `"None"` / removed).
+pub fn selected_item(cat: GroomCategory) -> u32 {
+    with_state(|st| {
+        ensure_catalog_loaded(st);
+        let idx = idx_val(st, cat);
+        get_option(st, cat, idx).map(|o| o.item).unwrap_or(0)
+    })
 }
 
 /// Resolves the desired persistent `SLOT_SKINTONE` (`0x2B7F_9BC8`) `(item, variant)` for `slot`:
@@ -2967,9 +3007,9 @@ fn sync_all_from_worn(st: &mut HairMakeupState, worn: &[WornPiece], allow_prepen
     sync_single_slot(st, GroomCategory::TeethGrills, worn, &[SLOT_TEETH_GRILLS], false);
     sync_single_slot(st, GroomCategory::SkinTone, worn, &[SLOT_SKINTONE], false);
     if st.active_is_male {
-        sync_single_slot(st, GroomCategory::ChestHair, worn, &[SLOT_CHEST_HAIR], false);
-        sync_single_slot(st, GroomCategory::LegHair, worn, &[SLOT_LEG_HAIR], false);
-        sync_single_slot(st, GroomCategory::FullBodyHair, worn, &[SLOT_FULL_BODY_HAIR], false);
+        sync_single_slot(st, GroomCategory::ChestHair, worn, &[SLOT_CHEST_HAIR], allow_prepends);
+        sync_single_slot(st, GroomCategory::LegHair, worn, &[SLOT_LEG_HAIR], allow_prepends);
+        sync_single_slot(st, GroomCategory::FullBodyHair, worn, &[SLOT_FULL_BODY_HAIR], allow_prepends);
     }
     for &tcat in TATTOO_CATEGORIES {
         sync_tattoo_zone(st, tcat, worn);
@@ -3056,7 +3096,7 @@ pub fn format_label(cat: GroomCategory) -> String {
         GroomCategory::PiercingsBrowL => "Eyebrow Piercing (L)",
         GroomCategory::PiercingsBrowR => "Eyebrow Piercing (R)",
         GroomCategory::TeethGrills => "Teeth / Grills",
-        GroomCategory::ChestHair => "Chest Hair",
+        GroomCategory::ChestHair => "Chest & Arm Hair",
         GroomCategory::LegHair => "Leg Hair",
         GroomCategory::FullBodyHair => "Full Body Hair",
         GroomCategory::TattooHead => "Head / Neck Tattoo",
@@ -3158,6 +3198,30 @@ pub fn clear_facial_hair(now_ms: u64) {
     });
 }
 
+/// Removes all male 3D strand body-hair slots (`SLOT_CHEST_HAIR` [which includes Jason's stock arm
+/// hair `0xb2024167`], `SLOT_CHEST_HAIR_COLOR`, `SLOT_LEG_HAIR`, `SLOT_LEG_HAIR_COLOR`, and
+/// `SLOT_FULL_BODY_HAIR`), resetting all three Body Studio rows to `"None"`.
+pub fn clear_all_body_hair(now_ms: u64) {
+    with_state(|st| {
+        ensure_catalog_loaded(st);
+        for cat in [
+            GroomCategory::ChestHair,
+            GroomCategory::LegHair,
+            GroomCategory::FullBodyHair,
+        ] {
+            st.prepends.remove(&cat);
+            set_idx(st, cat, 0);
+        }
+        st.retries = 0;
+        // Delay slightly so `lib.rs`'s immediate atomic `sync_body_details_on_ped` batch (which
+        // removes pubic, armpit, chest/arm, leg, and full-body hair together in one request) runs
+        // first without back-to-back composer overlap; acts as a safety pass if anything remains.
+        st.pending = Some(PendingGroomApply::ClearAllBodyHair {
+            run_after_ms: now_ms.saturating_add(250),
+        });
+    });
+}
+
 pub fn reset_category(cat: GroomCategory, now_ms: u64) {
     match cat {
         GroomCategory::SkinTone => {
@@ -3179,7 +3243,10 @@ pub fn reset_category(cat: GroomCategory, now_ms: u64) {
         | GroomCategory::Lips
         | GroomCategory::LipGloss
         | GroomCategory::LipLiner
-        | GroomCategory::EyelashColor => {
+        | GroomCategory::EyelashColor
+        | GroomCategory::ChestHair
+        | GroomCategory::LegHair
+        | GroomCategory::FullBodyHair => {
             with_state(|st| {
                 ensure_catalog_loaded(st);
                 st.prepends.remove(&cat);
@@ -3273,8 +3340,8 @@ fn target_slots_for_category(cat: GroomCategory) -> &'static [u32] {
         GroomCategory::PiercingsBrowL => &[SLOT_PIERCING_BROW_L],
         GroomCategory::PiercingsBrowR => &[SLOT_PIERCING_BROW_R],
         GroomCategory::TeethGrills => &[SLOT_TEETH_GRILLS],
-        GroomCategory::ChestHair => &[SLOT_CHEST_HAIR],
-        GroomCategory::LegHair => &[SLOT_LEG_HAIR],
+        GroomCategory::ChestHair => &[SLOT_CHEST_HAIR, SLOT_CHEST_HAIR_COLOR],
+        GroomCategory::LegHair => &[SLOT_LEG_HAIR, SLOT_LEG_HAIR_COLOR],
         GroomCategory::FullBodyHair => &[SLOT_FULL_BODY_HAIR],
         GroomCategory::TattooHead
         | GroomCategory::TattooLeftArm
@@ -3322,7 +3389,9 @@ const ALL_GROOMING_SLOTS: &[u32] = &[
     SLOT_TEETH_GRILLS,
     SLOT_SKINTONE,
     SLOT_CHEST_HAIR,
+    SLOT_CHEST_HAIR_COLOR,
     SLOT_LEG_HAIR,
+    SLOT_LEG_HAIR_COLOR,
 ];
 
 const FACE_GROOMING_SLOTS: &[u32] = &[
@@ -3578,6 +3647,110 @@ pub fn apply_saved_grooming(saved: &BTreeMap<String, String>, now_ms: u64) {
 /// Script-thread tick: executes queued atomic grooming changes safely under `RVA_NATIVES_LOCK`
 /// on BOTH the real player ped AND the Safehouse Wardrobe preview clone ped.
 pub fn tick(now_ms: u64) {
+    let clear_bodyhair_due = with_state(|st| matches!(
+        st.pending,
+        Some(PendingGroomApply::ClearAllBodyHair { run_after_ms }) if now_ms >= run_after_ms
+    ));
+    if clear_bodyhair_due {
+        let targets = wardrobe_naked::target_peds_for_player();
+        if targets.is_empty() {
+            with_state(|st| st.pending = None);
+            return;
+        }
+        const BODY_HAIR_SLOTS: &[u32] = &[
+            SLOT_CHEST_HAIR,
+            SLOT_CHEST_HAIR_COLOR,
+            SLOT_LEG_HAIR,
+            SLOT_LEG_HAIR_COLOR,
+            SLOT_FULL_BODY_HAIR,
+        ];
+        let prev_ids: Vec<u32> = with_state(|st| {
+            let mut v = Vec::new();
+            for cat in [
+                GroomCategory::ChestHair,
+                GroomCategory::LegHair,
+                GroomCategory::FullBodyHair,
+            ] {
+                if let Some((ids, _)) = st.last_applied.get(&cat) {
+                    v.extend(ids.iter().copied());
+                }
+            }
+            v
+        });
+        let mut applied_peds = 0usize;
+        let mut total_steps = 0usize;
+        let mut any_err: Option<u8> = None;
+        for (ped, char_slot) in &targets {
+            if !char_slot.is_male() {
+                continue;
+            }
+            let cur = wardrobe_naked::worn_pieces(*ped);
+            let mut steps = Vec::new();
+            let mut removed = HashSet::new();
+            for p in &cur {
+                if BODY_HAIR_SLOTS.contains(&p.slot) && removed.insert(p.item) {
+                    steps.push(Step {
+                        item: p.item,
+                        variant: p.variant,
+                        add: false,
+                    });
+                }
+            }
+            for &pit in &prev_ids {
+                if pit != 0 && removed.insert(pit) {
+                    steps.push(Step {
+                        item: pit,
+                        variant: BASE_VARIANT,
+                        add: false,
+                    });
+                }
+            }
+            if steps.is_empty() {
+                applied_peds += 1;
+                continue;
+            }
+            match wardrobe_naked::apply_pieces_locked(*ped, &steps) {
+                Ok(()) => {
+                    applied_peds += 1;
+                    total_steps += steps.len();
+                }
+                Err(code) => any_err = Some(code),
+            }
+        }
+        if let Some(code) = any_err {
+            with_state(|st| {
+                st.retries += 1;
+                if st.retries >= 5 {
+                    tracing::warn!("vi_body [hair_makeup]: failed ClearAllBodyHair (err={code})");
+                    st.pending = None;
+                    st.retries = 0;
+                } else if let Some(PendingGroomApply::ClearAllBodyHair { run_after_ms }) = &mut st.pending {
+                    *run_after_ms = now_ms.saturating_add(160);
+                }
+            });
+        } else {
+            tracing::info!(
+                "vi_body [hair_makeup]: cleared all male body hair on {applied_peds}/{} ped(s) ({total_steps} steps)",
+                targets.len()
+            );
+            with_state(|st| {
+                for cat in [
+                    GroomCategory::ChestHair,
+                    GroomCategory::LegHair,
+                    GroomCategory::FullBodyHair,
+                ] {
+                    st.prepends.remove(&cat);
+                    set_idx(st, cat, 0);
+                    st.last_applied.insert(cat, (Vec::new(), now_ms));
+                }
+                st.pending = None;
+                st.retries = 0;
+            });
+            wardrobe_studio::refresh_all_labels(now_ms);
+        }
+        return;
+    }
+
     let snapshot_job = with_state(|st| match &st.pending {
         Some(PendingGroomApply::ApplySnapshot {
             pieces,
@@ -4027,7 +4200,8 @@ pub fn tick(now_ms: u64) {
                 match p {
                     PendingGroomApply::SetOption { run_after_ms, .. }
                     | PendingGroomApply::RestoreCategory { run_after_ms, .. }
-                    | PendingGroomApply::ApplySnapshot { run_after_ms, .. } => {
+                    | PendingGroomApply::ApplySnapshot { run_after_ms, .. }
+                    | PendingGroomApply::ClearAllBodyHair { run_after_ms } => {
                         *run_after_ms = now_ms.saturating_add(160);
                     }
                 }

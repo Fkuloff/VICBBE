@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::Instant;
 
-use body_core::{BodyDetails, BodyPreset, CharacterSlot, LipSculpt};
+use body_core::{BodyDetails, BodyPreset, CharacterSlot, EyeColor, LipSculpt};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct AppliedPedState {
@@ -44,6 +44,7 @@ struct AppliedPedState {
     appearance_bits: u32,
     first_seen_ms: u64,
     last_skintone_sync_ms: u64,
+    last_bodyhair_sync_ms: u64,
 }
 
 static INIT_ONCE: Once = Once::new();
@@ -160,6 +161,24 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
         let mut live_keys: Vec<(usize, u32)> = Vec::with_capacity(live_peds.len());
         let applied_map = APPLIED_PEDS.get_or_init(|| Mutex::new(HashMap::new()));
 
+        // Refresh lock-free tracked `CPedDrawHandler*` table for `hook_maybe_clone_sg` BEFORE any
+        // ped composer requests run so custom `EyeColor` shader-group cloning is ready immediately.
+        let mut eye_handlers: Vec<(CharacterSlot, usize)> = Vec::new();
+        for row in &live_peds {
+            if let Some(slot) = row.story_slot {
+                let is_player = player == Some(row.ped);
+                let eligible = is_player || player_slot == Some(slot) || state::apply_to_npcs();
+                if eligible && !matches!(body_details::desired_details(slot).eye_color, EyeColor::Default) {
+                    if let Some(dh) = unsafe { rva::rd::<usize>(row.ped + 0x48) } {
+                        if rva::is_valid_ptr(dh) && !eye_handlers.iter().any(|&(_, h)| h == dh) {
+                            eye_handlers.push((slot, dh));
+                        }
+                    }
+                }
+            }
+        }
+        body_details::refresh_eye_tracked_handlers(&eye_handlers);
+
         let mut ambient_logged = 0u32;
         for row in &live_peds {
             let key = (row.ped, row.handle);
@@ -185,6 +204,7 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                 appearance_bits: u32::MAX,
                 first_seen_ms: now,
                 last_skintone_sync_ms: 0,
+                last_bodyhair_sync_ms: 0,
             });
             let mut next = prev_st;
 
@@ -303,46 +323,83 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                             && !hair_makeup::has_pending_skintone_apply(now)
                             && now.saturating_sub(next.last_skintone_sync_ms) >= skintone_cooldown_ms
                     });
-                let skintone_changed = if need_stock_capture || check_skintone {
-                    let cur_worn = wardrobe_naked::worn_pieces(row.ped);
-                    if need_stock_capture {
-                        hair_makeup::record_stock_skin_tone_if_unset(
-                            slot,
-                            &cur_worn,
-                            want_skintone.map(|(it, _)| it),
-                        );
-                    }
-                    if check_skintone {
-                        let st_item = want_skintone.map(|(it, _)| it).unwrap_or(0);
-                        !cur_worn.iter().any(|p| {
-                            p.slot == body_details::SLOT_SKINTONE && p.item == st_item
-                        }) && wardrobe_naked::item_def_exists(st_item)
+                let check_bodyhair = ped_settled
+                    && slot.is_male()
+                    && (want_details.chest_hair_removed
+                        || want_details.leg_hair_removed
+                        || want_details.full_body_hair_removed)
+                    && !hair_makeup::has_pending_bodyhair_apply()
+                    && now.saturating_sub(next.last_bodyhair_sync_ms) >= skintone_cooldown_ms;
+                let (skintone_changed, bodyhair_persist) =
+                    if need_stock_capture || check_skintone || check_bodyhair {
+                        let cur_worn = wardrobe_naked::worn_pieces(row.ped);
+                        if need_stock_capture {
+                            hair_makeup::record_stock_skin_tone_if_unset(
+                                slot,
+                                &cur_worn,
+                                want_skintone.map(|(it, _)| it),
+                            );
+                        }
+                        let st_chg = if check_skintone {
+                            let st_item = want_skintone.map(|(it, _)| it).unwrap_or(0);
+                            !cur_worn.iter().any(|p| {
+                                p.slot == body_details::SLOT_SKINTONE && p.item == st_item
+                            }) && wardrobe_naked::item_def_exists(st_item)
+                        } else {
+                            false
+                        };
+                        let bh_chg = if check_bodyhair {
+                            cur_worn.iter().any(|p| {
+                                (want_details.chest_hair_removed
+                                    && matches!(
+                                        p.slot,
+                                        body_details::SLOT_CHEST_HAIR
+                                            | body_details::SLOT_CHEST_HAIR_COLOR
+                                    ))
+                                    || (want_details.leg_hair_removed
+                                        && matches!(
+                                            p.slot,
+                                            body_details::SLOT_LEG_HAIR
+                                                | body_details::SLOT_LEG_HAIR_COLOR
+                                        ))
+                                    || (want_details.full_body_hair_removed
+                                        && p.slot == body_details::SLOT_FULL_BODY_HAIR)
+                            })
+                        } else {
+                            false
+                        };
+                        (st_chg, bh_chg)
                     } else {
-                        false
-                    }
-                } else {
-                    false
-                };
+                        (false, false)
+                    };
 
                 let allow_composer = in_wardrobe || ped_settled;
-                if allow_composer && (tier_changed || skin_changed || hair_changed || app_changed || skintone_changed) {
+                if allow_composer
+                    && (tier_changed
+                        || skin_changed
+                        || hair_changed
+                        || bodyhair_persist
+                        || app_changed
+                        || skintone_changed)
+                {
                     let need_skin_refresh = tier_changed || skin_changed;
                     match wardrobe_naked::sync_body_details_on_ped(
                         row.ped,
                         slot,
                         want_details,
                         need_skin_refresh,
-                        hair_changed,
+                        hair_changed || bodyhair_persist,
                         app_changed,
                         if skintone_changed { want_skintone } else { None },
                     ) {
                         Ok(true) => {
                             tracing::info!(
-                                "vi_body [composer]: slot={} ped={:#x} player={is_player} tier={}->{} skin_chg={skin_changed} hair_chg={hair_changed} app_chg={app_changed} skintone_chg={skintone_changed} Ok",
+                                "vi_body [composer]: slot={} ped={:#x} player={is_player} tier={}->{} skin_chg={skin_changed} hair_chg={} app_chg={app_changed} skintone_chg={skintone_changed} Ok",
                                 slot.display_name(),
                                 row.ped,
                                 next.tier,
-                                want_tier
+                                want_tier,
+                                hair_changed || bodyhair_persist
                             );
                             next.tier = want_tier;
                             next.details_bits = want_bits;
@@ -351,9 +408,12 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                             if skintone_changed {
                                 next.last_skintone_sync_ms = now;
                             }
+                            if bodyhair_persist {
+                                next.last_bodyhair_sync_ms = now;
+                            }
                         }
                         Ok(false) => {
-                            if !need_skin_refresh && !app_changed && !skintone_changed {
+                            if !need_skin_refresh && !app_changed && !skintone_changed && !bodyhair_persist {
                                 next.details_bits = want_bits;
                                 next.facepaint_bits = want_fp_bits;
                                 next.appearance_bits = want_app_bits;

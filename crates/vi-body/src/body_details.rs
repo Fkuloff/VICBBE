@@ -26,25 +26,33 @@ use crate::detour;
 use crate::rva::{self, base, is_valid_ptr, rd};
 use crate::state;
 
-// --- Verified native `skin_overlays.json` preset hashes ---
-// Cellulite (zone=2, mode=6, tile=0 pure tangent-normal dimpling on thighs/butt/hips)
-const OV_CELLULITE_FULL: u32 = 0xA4C3_F474;
+// --- Verified native `skin_overlays.json` / `unnamed_1b894000.pso` preset hashes ---
+// Cellulite (zone=2, mode=6, single-layer pure tangent-normal dimpling, zero stretchmarks)
+const OV_CELLULITE_BUTT: u32 = 0x5D25_6538;        // butt & upper thighs (mask 482d03c3e9c885f9)
+const OV_CELLULITE_HIPS_THIGHS: u32 = 0x40AA_AC43; // outer hips & thighs (mask 880b293ec5775cb4)
 
-// Stretchmarks (mode=6, tile=0 pure tangent-normal rippled lines)
-const OV_STRETCH_HIPS_THIGHS: u32 = 0x4AEC_C0C7; // zone=2 outer thighs & hips
-const OV_STRETCH_UPPER_HIPS: u32 = 0x891E_BD2A;  // zone=2 upper hip / glute side patches
-const OV_STRETCH_UPPER_TORSO: u32 = 0xAD9C_3CA0; // zone=1 upper belly / torso
+// Stretchmarks (mode=6, single-layer pure tangent-normal rippled lines, zero cellulite)
+const OV_STRETCH_HIPS_THIGHS: u32 = 0x3275_0FD8;   // zone=2 outer thighs & hips (mask 880b293ec5775cb4)
+const OV_STRETCH_UPPER_HIPS: u32 = 0x891E_BD2A;    // zone=2 upper hip / glute side patches (mask f849c167755fc42f)
+const OV_STRETCH_UPPER_TORSO: u32 = 0xAD9C_3CA0;   // zone=1 upper belly / torso
 
-// Tanlines (mode=4 chromophore melanin/hemoglobin shifts, paired zone=1 upper + zone=2 lower)
+// Female Tanlines (mode=4 chromophore melanin/hemoglobin shifts, paired zone=1 upper + zone=2 lower)
 const OV_TAN_BIKINI_UP: u32 = 0x0C03_6957;
 const OV_TAN_HALTER_UP: u32 = 0xE78D_A06C;
-const OV_TAN_TANK_UP: u32 = 0x9FF7_9141;
+const OV_TAN_TANK_UP: u32 = 0x5E5B_87D3;           // real sleeveless tank top (replaces mis-tagged head mask 0x9FF7_9141)
 const OV_TAN_CROP_UP: u32 = 0x232E_8B0E;
 const OV_TAN_SUNBURN_UP: u32 = 0x067A_92B8;
 
 const OV_TAN_BIKINI_LO: u32 = 0x033A_DABF;
 const OV_TAN_SHORTS_LO: u32 = 0xB450_62AE;
 const OV_TAN_SUNBURN_LO: u32 = 0x0858_D3DA;
+
+// Male Tanlines & Sunburn (mode=4, visually verified shirtless/tank/t-shirt + trunks/shorts)
+const OV_TAN_MALE_SHIRTLESS_UP: u32 = 0x48FE_D6AE; // full torso & arms beach tan (zero bra/bikini)
+const OV_TAN_MALE_TSHIRT_UP: u32 = 0x844C_4D58;    // crisp short-sleeve t-shirt farmer's tan
+const OV_TAN_MALE_TRUNKS_LO: u32 = 0x48C6_8B9C;    // short swim trunks straight line
+const OV_TAN_MALE_SUNBURN_UP: u32 = 0x2B48_96AC;   // shirtless chest/shoulders/arms beach sunburn
+const OV_TAN_MALE_SUNBURN_LO: u32 = 0x383E_CC38;   // swim-trunks horizontal sunburn
 
 // Body Oil (mode=7 native skin-roughness overlay in `ped_standard_skin` / `ped_standard_head`).
 // `0x9E0C_FF2E` (zone=1 upper) and `0x33C3_BE42` (zone=0 head) use material `0xAFE5_8A31` with
@@ -115,6 +123,11 @@ pub const SLOT_FEMALE_GENITALS: u32 = 0xC8BC_4E01;
 pub const SLOT_MALE_GENITALS: u32 = 0x2A7A_13A4;
 pub const SLOT_EYES: u32 = 0xEA24_B45E;
 pub const SLOT_SKINTONE: u32 = 0x2B7F_9BC8;
+pub const SLOT_CHEST_HAIR: u32 = 0x7751_84B7;
+pub const SLOT_CHEST_HAIR_COLOR: u32 = 0xC551_E613;
+pub const SLOT_LEG_HAIR: u32 = 0x904B_B7CE;
+pub const SLOT_LEG_HAIR_COLOR: u32 = 0x926F_8865;
+pub const SLOT_FULL_BODY_HAIR: u32 = SLOT_BODYHAIR;
 
 // Female (`fr1`) pubic & armpit hair items
 pub const ITEM_FR1_PUBIC_LIGHT: u32 = 0x7E84_3F4D;   // genitalhairfull_fr1_003_curly_light_full (cat 0x8C8F5410)
@@ -220,6 +233,12 @@ static ORIG_UPDATE_PED_SHADER_INSTANCE: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RESOLVE_STRAND_HAIR: AtomicUsize = AtomicUsize::new(0);
 static ORIG_COMPOSE_VARIATION: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RESOLVE_PIECE_ASSETS: AtomicUsize = AtomicUsize::new(0);
+static ORIG_MAYBE_CLONE_SG: AtomicUsize = AtomicUsize::new(0);
+
+/// Lock-free table of active tracked `(CharacterSlot, CPedDrawHandler*)` pairs for peds with a
+/// non-default `EyeColor`. Packed as `((slot_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
+/// Updated on the script thread in `lib.rs` and read lock-free inside `hook_maybe_clone_sg`.
+static EYE_TRACKED_HANDLERS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
 static LOG_SKINOV_STREAM_BUDGET: AtomicU32 = AtomicU32::new(12);
 static LOG_SKINOV_BUILD_BUDGET: AtomicU32 = AtomicU32::new(24);
@@ -266,6 +285,7 @@ static LOG_PUBIC_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_ARMPIT_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_BROWS_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_APPEARANCE_BUDGET: AtomicU32 = AtomicU32::new(48);
+static LOG_EYE_SG_BUDGET: AtomicU32 = AtomicU32::new(24);
 
 thread_local! {
     /// Active `CharacterSlot` index (`0..=3`, or `u8::MAX` if untracked) while inside
@@ -478,6 +498,37 @@ pub fn desired_details(slot: CharacterSlot) -> BodyDetails {
         DESIRED_FACEPAINT[si].load(Ordering::Acquire),
         DESIRED_APPEARANCE[si].load(Ordering::Acquire),
     )
+}
+
+/// Refreshes the lock-free table of `CPedDrawHandler*` pointers belonging to live player /
+/// wardrobe-clone story peds that have a custom `EyeColor` active.
+pub fn refresh_eye_tracked_handlers(entries: &[(CharacterSlot, usize)]) {
+    for (i, atom) in EYE_TRACKED_HANDLERS.iter().enumerate() {
+        let val = entries
+            .get(i)
+            .filter(|&(_, dh)| is_valid_ptr(*dh))
+            .map(|&(slot, dh)| {
+                (((slot_idx(slot) as u64) + 1) << 56) | ((dh as u64) & 0x00FF_FFFF_FFFF_FFFF)
+            })
+            .unwrap_or(0);
+        atom.store(val, Ordering::Release);
+    }
+}
+
+#[inline]
+fn lookup_eye_tracked_slot(draw_handler: usize) -> Option<CharacterSlot> {
+    if !is_valid_ptr(draw_handler) {
+        return None;
+    }
+    let dh_masked = (draw_handler as u64) & 0x00FF_FFFF_FFFF_FFFF;
+    for atom in &EYE_TRACKED_HANDLERS {
+        let v = atom.load(Ordering::Acquire);
+        if v != 0 && (v & 0x00FF_FFFF_FFFF_FFFF) == dh_masked {
+            let tag = ((v >> 56) as u8).saturating_sub(1);
+            return slot_from_idx(tag);
+        }
+    }
+    None
 }
 
 /// Records an explicit user-selected `CSkinTone` hash for `slot` (`0` resets to stock tone)
@@ -784,7 +835,12 @@ fn identify_slot_from_ped_var(ped_var: usize) -> Option<CharacterSlot> {
 
 /// Collects active `(preset_hash, opacity_0_to_100)` skin overlays for `details`.
 /// `zone_filter`: `0` = all zones (for GPU builder), `1` = Zone 1 upper only, `2` = Zone 2 lower only.
-fn collect_active_overlays(details: BodyDetails, zone_filter: u8, out: &mut [(u32, i32); 12]) -> usize {
+fn collect_active_overlays(
+    details: BodyDetails,
+    is_male: bool,
+    zone_filter: u8,
+    out: &mut [(u32, i32); 12],
+) -> usize {
     let mut n = 0usize;
     let mut push = |hash: u32, pct: i32| {
         if pct > 0 && n < out.len() {
@@ -793,14 +849,30 @@ fn collect_active_overlays(details: BodyDetails, zone_filter: u8, out: &mut [(u3
         }
     };
 
-    // 1. Cellulite (Zone 2: thighs + butt + hips)
+    // 1. Cellulite (Zone 2: butt/upper thighs + outer hips/thighs; pure single-layer presets).
+    // Engine Mode-6 cap is 4 layers per zone (`0x1451EE6DD: cmp r8, 4`). Female nude lower body
+    // uses 1 Mode-6 slot for the vulva overlay, leaving 3 Zone-2 Mode-6 slots: when both
+    // Cellulite and 2-layer Zone-2 Stretchmarks (`HipsButt`/`FullBody`) are active on female,
+    // emit 1 cellulite layer + 2 stretchmark layers = 3 injected (+ 1 vulva = 4 <= 4).
     let cell_pct = (details.cellulite.clamp(0.0, 1.0) * 100.0).round() as i32;
+    let sm_pct = (details.stretchmarks.clamp(0.0, 1.0) * 100.0).round() as i32;
+    let sm_zone2_layers = if sm_pct > 0 {
+        match details.stretchmarks_style {
+            StretchmarksStyle::Off => 0,
+            StretchmarksStyle::HipsThighs => 1,
+            StretchmarksStyle::HipsButt | StretchmarksStyle::FullBody => 2,
+        }
+    } else {
+        0
+    };
     if cell_pct > 0 && (zone_filter == 0 || zone_filter == 2) {
-        push(OV_CELLULITE_FULL, cell_pct);
+        push(OV_CELLULITE_BUTT, cell_pct);
+        if is_male || sm_zone2_layers < 2 {
+            push(OV_CELLULITE_HIPS_THIGHS, cell_pct);
+        }
     }
 
-    // 2. Stretchmarks (Zone 2 hips/thighs/butt + optional Zone 1 belly/torso)
-    let sm_pct = (details.stretchmarks.clamp(0.0, 1.0) * 100.0).round() as i32;
+    // 2. Stretchmarks (pure single-layer presets — zero embedded cellulite).
     if sm_pct > 0 {
         match details.stretchmarks_style {
             StretchmarksStyle::Off => {}
@@ -827,16 +899,27 @@ fn collect_active_overlays(details: BodyDetails, zone_filter: u8, out: &mut [(u3
         }
     }
 
-    // 3. Tanlines (Zone 1 upper + Zone 2 lower)
+    // 3. Tanlines & Sunburn (Zone 1 upper + Zone 2 lower, gender-matched).
     let tan_pct = (details.tanlines.clamp(0.0, 1.0) * 100.0).round() as i32;
     if tan_pct > 0 {
-        let pair = match details.tanlines_style {
-            TanlinesStyle::Off => None,
-            TanlinesStyle::Bikini => Some((OV_TAN_BIKINI_UP, OV_TAN_BIKINI_LO)),
-            TanlinesStyle::HalterBikini => Some((OV_TAN_HALTER_UP, OV_TAN_BIKINI_LO)),
-            TanlinesStyle::TankShorts => Some((OV_TAN_TANK_UP, OV_TAN_SHORTS_LO)),
-            TanlinesStyle::CropBikini => Some((OV_TAN_CROP_UP, OV_TAN_BIKINI_LO)),
-            TanlinesStyle::SunburnBikini => Some((OV_TAN_SUNBURN_UP, OV_TAN_SUNBURN_LO)),
+        let pair = if is_male {
+            match details.tanlines_style {
+                TanlinesStyle::Off => None,
+                TanlinesStyle::Bikini => Some((OV_TAN_MALE_SHIRTLESS_UP, OV_TAN_MALE_TRUNKS_LO)),
+                TanlinesStyle::HalterBikini => Some((OV_TAN_MALE_SHIRTLESS_UP, OV_TAN_SHORTS_LO)),
+                TanlinesStyle::TankShorts => Some((OV_TAN_TANK_UP, OV_TAN_SHORTS_LO)),
+                TanlinesStyle::CropBikini => Some((OV_TAN_MALE_TSHIRT_UP, OV_TAN_BIKINI_LO)),
+                TanlinesStyle::SunburnBikini => Some((OV_TAN_MALE_SUNBURN_UP, OV_TAN_MALE_SUNBURN_LO)),
+            }
+        } else {
+            match details.tanlines_style {
+                TanlinesStyle::Off => None,
+                TanlinesStyle::Bikini => Some((OV_TAN_BIKINI_UP, OV_TAN_BIKINI_LO)),
+                TanlinesStyle::HalterBikini => Some((OV_TAN_HALTER_UP, OV_TAN_BIKINI_LO)),
+                TanlinesStyle::TankShorts => Some((OV_TAN_TANK_UP, OV_TAN_SHORTS_LO)),
+                TanlinesStyle::CropBikini => Some((OV_TAN_CROP_UP, OV_TAN_BIKINI_LO)),
+                TanlinesStyle::SunburnBikini => Some((OV_TAN_SUNBURN_UP, OV_TAN_SUNBURN_LO)),
+            }
         };
         if let Some((up, lo)) = pair {
             if zone_filter == 0 || zone_filter == 1 {
@@ -893,7 +976,7 @@ unsafe extern "system" fn hook_stream_skin_ov_batch(
         let details = desired_details(slot);
         let shade = details.effective_body_skin_shade();
         let mut extra = [(0u32, 0i32); 12];
-        let mut extra_n = collect_active_overlays(details, zone, &mut extra);
+        let mut extra_n = collect_active_overlays(details, slot.is_male(), zone, &mut extra);
         if zone == 1 && needs_mandy_native_areola_overlay(slot, shade) && extra_n < extra.len() {
             extra[extra_n] = (OV_AREOLA_FR1_NATIVE, 100);
             extra_n += 1;
@@ -1180,7 +1263,7 @@ unsafe extern "system" fn hook_build_skin_overlays(
         let details = desired_details(slot);
         let shade = details.effective_body_skin_shade();
         let mut extra = [(0u32, 0i32); 12];
-        let mut extra_n = collect_active_overlays(details, 0, &mut extra);
+        let mut extra_n = collect_active_overlays(details, slot.is_male(), 0, &mut extra);
         if needs_mandy_native_areola_overlay(slot, shade) && extra_n < extra.len() {
             extra[extra_n] = (OV_AREOLA_FR1_NATIVE, 100);
             extra_n += 1;
@@ -1254,7 +1337,7 @@ unsafe extern "system" fn hook_build_skin_overlays_alt(
         let details = desired_details(slot);
         let shade = details.effective_body_skin_shade();
         let mut extra = [(0u32, 0i32); 12];
-        let mut extra_n = collect_active_overlays(details, 0, &mut extra);
+        let mut extra_n = collect_active_overlays(details, slot.is_male(), 0, &mut extra);
         if needs_mandy_native_areola_overlay(slot, shade) && extra_n < extra.len() {
             extra[extra_n] = (OV_AREOLA_FR1_NATIVE, 100);
             extra_n += 1;
@@ -3418,6 +3501,178 @@ unsafe extern "win64" fn hook_resolve_piece_assets(
     unsafe { orig(piece_desc, out_resolved, out_flex, tbl_idx, bodytype_tag) }
 }
 
+#[repr(C)]
+struct SGClonePair {
+    sg: usize,
+    owned: u8,
+    _pad: [u8; 7],
+}
+
+// --- Hook 17: MaybeCloneSGForComponent (`0x04F9_6060`) ---
+// `ped_standard_eye` has shader param `0x99177AD3`, causing `MaybeCloneSGForComponent` to return
+// `(NULL, 0)` so `PrepareDrawComponents` (`0x1403AE7E0`) skips `BindCompTextures` (`0x140293C10`)
+// and draws with the shared immutable eye shader group (stock embedded iris texture).
+// When a tracked player/wardrobe-clone ped has a custom `EyeColor` active AND this component's
+// resolved albedo hash (`[[[draw_handler + 0x150] + 0x20] + comp_idx * 0x110 + 0x60]`) matches
+// `details.eye_color.albedo_hash()` with a resident streamed texture entry (`bit 63 == 1`), we
+// clone `drawable_sg` with `owned = 1` (freed natively by `0x1400F9E50`), clear `skip_bind_flag`
+// (`[comp_tex_data + comp_idx*4 + 0x128]`), and clear `[draw_handler + 0x8E0] &= !1` so
+// `PrepareDrawComponents` binds our custom iris texture onto `diffusetex` (`0xC8E8C282`).
+unsafe extern "win64" fn hook_maybe_clone_sg(
+    draw_handler: usize,
+    out_pair: *mut SGClonePair,
+    drawable: usize,
+    comp_tex_data: usize,
+    comp_idx: u32,
+) -> *mut SGClonePair {
+    let orig_addr = ORIG_MAYBE_CLONE_SG.load(Ordering::Acquire);
+    if orig_addr == 0 {
+        return out_pair;
+    }
+    let orig: unsafe extern "win64" fn(usize, *mut SGClonePair, usize, usize, u32) -> *mut SGClonePair =
+        unsafe { std::mem::transmute(orig_addr) };
+    let ret = unsafe { orig(draw_handler, out_pair, drawable, comp_tex_data, comp_idx) };
+
+    let Some(slot) = lookup_eye_tracked_slot(draw_handler) else {
+        return ret;
+    };
+    let details = desired_details(slot);
+    let want_alb = details.eye_color.albedo_hash();
+    if want_alb == 0 || out_pair.is_null() || !is_valid_ptr(drawable) || !is_valid_ptr(comp_tex_data) {
+        return ret;
+    }
+
+    // Verify this exact `comp_idx` is the eye component carrying our substituted albedo hash
+    // (`0x1452D1B0B..0x1452D1B20`).
+    let Some(var_comp_data) = (unsafe { rd::<usize>(draw_handler + 0x150) }) else {
+        return ret;
+    };
+    if !is_valid_ptr(var_comp_data) {
+        return ret;
+    }
+    let comp_count = unsafe { rd::<u32>(var_comp_data + 0x1C) }.unwrap_or(0);
+    if comp_idx >= comp_count {
+        return ret;
+    }
+    let Some(comp_arr) = (unsafe { rd::<usize>(var_comp_data + 0x20) }) else {
+        return ret;
+    };
+    if !is_valid_ptr(comp_arr) {
+        return ret;
+    }
+    let Some(alb_hash_ptr) = (unsafe { rd::<usize>(comp_arr + (comp_idx as usize) * 0x110 + 0x60) }) else {
+        return ret;
+    };
+    if !is_valid_ptr(alb_hash_ptr) {
+        return ret;
+    }
+    let Some(alb_hash) = (unsafe { rd::<u64>(alb_hash_ptr) }) else {
+        return ret;
+    };
+    if alb_hash != want_alb {
+        return ret;
+    }
+
+    // Verify `SyncCompTextures` (`0x1435B5170`) populated a streamed (`bit 63 == 1`) resident
+    // albedo entry at `[comp_tex_data + 0x10][comp_idx * 0x80]` (never bind fallback white).
+    let Some(tex_arr) = (unsafe { rd::<usize>(comp_tex_data + 0x10) }) else {
+        return ret;
+    };
+    if !is_valid_ptr(tex_arr) {
+        return ret;
+    }
+    let Some(tex_entry) = (unsafe { rd::<u64>(tex_arr + (comp_idx as usize) * 0x80) }) else {
+        return ret;
+    };
+    let b = base();
+    if b == 0 {
+        return ret;
+    }
+    let is_streamed = (tex_entry >> 63) != 0;
+    let is_tex_resident: unsafe extern "win64" fn(u64) -> usize =
+        unsafe { std::mem::transmute(b + rva::RVA_IS_TEX_RESIDENT) };
+    let resident_ptr = if is_streamed {
+        unsafe { is_tex_resident(tex_entry) }
+    } else {
+        0
+    };
+    if resident_ptr == 0 {
+        if LOG_EYE_SG_BUDGET
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            tracing::info!(
+                "vi_body [eye_sg]: slot={} comp={comp_idx} eye={} alb={want_alb:#018x} waiting (streamed={is_streamed}, tex_entry={tex_entry:#018x})",
+                slot.display_name(),
+                details.eye_color.label(),
+            );
+        }
+        return ret;
+    }
+
+    let cur_sg = unsafe { (*out_pair).sg };
+    let cur_owned = unsafe { (*out_pair).owned };
+    let mut final_sg = cur_sg;
+    let mut cloned_now = false;
+    // Clone if engine returned NULL OR returned a shared (`owned == 0`) shader group so we never
+    // mutate a shared cached shader group belonging to another ped.
+    if cur_sg == 0 || cur_owned == 0 {
+        let Some(drawable_sg) = (unsafe { rd::<usize>(drawable + 0x10) }) else {
+            return ret;
+        };
+        if !is_valid_ptr(drawable_sg) {
+            return ret;
+        }
+        let engine_alloc: unsafe extern "win64" fn(u32) -> usize =
+            unsafe { std::mem::transmute(b + rva::RVA_ENGINE_ALLOC) };
+        let clone_sg: unsafe extern "win64" fn(usize, usize) =
+            unsafe { std::mem::transmute(b + rva::RVA_CLONE_SHADER_GROUP) };
+        let new_sg = unsafe { engine_alloc(0x38) };
+        if !is_valid_ptr(new_sg) {
+            return ret;
+        }
+        unsafe {
+            clone_sg(new_sg, drawable_sg);
+            (*out_pair).sg = new_sg;
+            (*out_pair).owned = 1;
+        }
+        final_sg = new_sg;
+        cloned_now = true;
+    }
+
+    // Bind ONLY `diffusetex` (`0xC8E8_C282`) onto our owned cloned `grmShaderGroup` via the
+    // engine's own `0x145160E40(tex_entry, sg, param_hash)` so all other embedded `ped_standard_eye`
+    // cornea/normal/specular textures stay 100% intact. Then set `skip_bind_flag` (`0x140293C46`)
+    // so `BindCompTextures` (`0x140293C10`) never clobbers `bumptex`/`spectex` with fallback white,
+    // and clear `[draw_handler + 0x8E0] &= !1` so `PrepareDrawComponents` rebuilds GPU bindings.
+    const PARAM_DIFFUSETEX: u32 = 0xC8E8_C282;
+    let bind_sg_tex: unsafe extern "win64" fn(u64, usize, u32) =
+        unsafe { std::mem::transmute(b + rva::RVA_BIND_SG_TEX_PARAM) };
+    unsafe {
+        bind_sg_tex(tex_entry, final_sg, PARAM_DIFFUSETEX);
+        let skip_ptr = (comp_tex_data + (comp_idx as usize) * 4 + 0x128) as *mut u32;
+        std::ptr::write_unaligned(skip_ptr, 1);
+        let prep_flag = (draw_handler + 0x8E0) as *mut u8;
+        let f = std::ptr::read_unaligned(prep_flag);
+        if (f & 1) != 0 {
+            std::ptr::write_unaligned(prep_flag, f & !1);
+        }
+    }
+
+    if LOG_EYE_SG_BUDGET
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+        .is_ok()
+    {
+        tracing::info!(
+            "vi_body [eye_sg]: slot={} comp={comp_idx} eye={} alb={want_alb:#018x} cloned={cloned_now} sg={final_sg:#x} tex={resident_ptr:#x}",
+            slot.display_name(),
+            details.eye_color.label(),
+        );
+    }
+
+    ret
+}
+
 /// Installs all verified Stage 2 skin-overlay, sweat, strand-hair, and head/eye asset hooks.
 pub fn install(base: usize) {
     let hooks: &[(usize, &[u8], usize, &AtomicUsize, &str)] = &[
@@ -3567,6 +3822,13 @@ pub fn install(base: usize) {
             hook_resolve_piece_assets as *const () as usize,
             &ORIG_RESOLVE_PIECE_ASSETS,
             "ResolvePieceAssets",
+        ),
+        (
+            rva::RVA_MAYBE_CLONE_SG,
+            rva::ENTRY_MAYBE_CLONE_SG,
+            hook_maybe_clone_sg as *const () as usize,
+            &ORIG_MAYBE_CLONE_SG,
+            "MaybeCloneSG",
         ),
     ];
 
@@ -3787,5 +4049,89 @@ mod tests {
             tune_mode5_delta_for_skin([0.132, -2.0, 0.5], [0.312, 0.486, 0.100]),
             Some([0.132, 0.0, 0.20])
         );
+    }
+
+    #[test]
+    fn cellulite_and_stretchmarks_are_strictly_independent_and_respect_mode6_cap() {
+        let mut out = [(0u32, 0i32); 12];
+
+        // Stretchmarks alone must NEVER emit cellulite overlays or old composite 0x4AEC_C0C7.
+        let mut d = BodyDetails::default();
+        d.stretchmarks_style = StretchmarksStyle::HipsButt;
+        d.stretchmarks = 0.8;
+        let n = collect_active_overlays(d, true, 2, &mut out);
+        let hashes: Vec<u32> = out[..n].iter().map(|&(h, _)| h).collect();
+        assert_eq!(hashes, vec![OV_STRETCH_HIPS_THIGHS, OV_STRETCH_UPPER_HIPS]);
+        assert!(!hashes.contains(&0x4AEC_C0C7));
+        assert!(!hashes.contains(&OV_CELLULITE_BUTT));
+        assert!(!hashes.contains(&OV_CELLULITE_HIPS_THIGHS));
+
+        // Cellulite alone emits pure single-layer cellulite presets (never old cracked-lips 0xA4C3_F474).
+        let mut d_cell = BodyDetails::default();
+        d_cell.cellulite = 0.6;
+        let n_cell = collect_active_overlays(d_cell, false, 2, &mut out);
+        let cell_hashes: Vec<u32> = out[..n_cell].iter().map(|&(h, _)| h).collect();
+        assert_eq!(cell_hashes, vec![OV_CELLULITE_BUTT, OV_CELLULITE_HIPS_THIGHS]);
+        assert!(!cell_hashes.contains(&0xA4C3_F474));
+        assert_eq!(out[0].1, 60);
+
+        // Female nude Zone-2 Mode-6 budget: vulva uses 1/4 slots, so cellulite + HipsButt/FullBody
+        // must inject at most 3 Zone-2 Mode-6 overlays (total <= 4).
+        let mut d_both = BodyDetails::default();
+        d_both.cellulite = 1.0;
+        d_both.stretchmarks_style = StretchmarksStyle::FullBody;
+        d_both.stretchmarks = 1.0;
+        let n_fem_z2 = collect_active_overlays(d_both, false, 2, &mut out);
+        assert_eq!(n_fem_z2, 3, "female Zone-2 Mode-6 must stay <= 3 (+1 vulva = 4)");
+        assert_eq!(out[0].0, OV_CELLULITE_BUTT);
+        assert_eq!(out[1].0, OV_STRETCH_HIPS_THIGHS);
+        assert_eq!(out[2].0, OV_STRETCH_UPPER_HIPS);
+
+        // Male has no Zone-2 Mode-6 vulva overlay, so all 4 fit cleanly (2 cellulite + 2 stretchmarks).
+        let n_male_z2 = collect_active_overlays(d_both, true, 2, &mut out);
+        assert_eq!(n_male_z2, 4);
+    }
+
+    #[test]
+    fn male_tanlines_use_verified_male_overlays_never_female_bikini() {
+        let mut out = [(0u32, 0i32); 12];
+        let female_only_tops = [OV_TAN_BIKINI_UP, OV_TAN_HALTER_UP, OV_TAN_CROP_UP, OV_TAN_SUNBURN_UP, 0x9FF7_9141];
+
+        for style in TanlinesStyle::ALL {
+            if style == TanlinesStyle::Off {
+                continue;
+            }
+            let mut d = BodyDetails::default();
+            d.tanlines_style = style;
+            d.tanlines = 1.0;
+
+            let nm = collect_active_overlays(d, true, 0, &mut out);
+            assert_eq!(nm, 2, "male {style:?} must emit upper + lower pair");
+            for &(h, pct) in &out[..nm] {
+                assert_eq!(pct, 100);
+                assert!(
+                    !female_only_tops.contains(&h),
+                    "male {style:?} must never emit female/head overlay {h:#010x}"
+                );
+            }
+
+            let nf = collect_active_overlays(d, false, 0, &mut out);
+            assert_eq!(nf, 2, "female {style:?} must emit upper + lower pair");
+            assert!(
+                !out[..nf].iter().any(|&(h, _)| h == 0x9FF7_9141),
+                "female {style:?} must never emit mis-tagged head mask 0x9FF7_9141"
+            );
+        }
+
+        // Exact male upper/lower verification
+        let mut d = BodyDetails::default();
+        d.tanlines = 0.75;
+        d.tanlines_style = TanlinesStyle::Bikini;
+        let n = collect_active_overlays(d, true, 0, &mut out);
+        assert_eq!(&out[..n], &[(OV_TAN_MALE_SHIRTLESS_UP, 75), (OV_TAN_MALE_TRUNKS_LO, 75)]);
+
+        d.tanlines_style = TanlinesStyle::SunburnBikini;
+        let n = collect_active_overlays(d, true, 0, &mut out);
+        assert_eq!(&out[..n], &[(OV_TAN_MALE_SUNBURN_UP, 75), (OV_TAN_MALE_SUNBURN_LO, 75)]);
     }
 }

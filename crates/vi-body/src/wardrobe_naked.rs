@@ -800,6 +800,34 @@ pub fn sync_body_details_on_ped(
         }
     }
 
+    // Persist removal of Jason's 3D chest/arm, leg, and full-body strand hair across outfit swaps
+    // and save reloads whenever the player selected "None" or "Remove All Body Hair" in Body Studio.
+    if slot.is_male() {
+        for p in &cur {
+            let strip = (details.chest_hair_removed
+                && matches!(
+                    p.slot,
+                    crate::body_details::SLOT_CHEST_HAIR
+                        | crate::body_details::SLOT_CHEST_HAIR_COLOR
+                ))
+                || (details.leg_hair_removed
+                    && matches!(
+                        p.slot,
+                        crate::body_details::SLOT_LEG_HAIR
+                            | crate::body_details::SLOT_LEG_HAIR_COLOR
+                    ))
+                || (details.full_body_hair_removed
+                    && p.slot == crate::body_details::SLOT_FULL_BODY_HAIR);
+            if strip && !steps.iter().any(|s| s.item == p.item && !s.add) {
+                steps.push(Step {
+                    item: p.item,
+                    variant: p.variant,
+                    add: false,
+                });
+            }
+        }
+    }
+
     // Also re-submit worn 3D strand eyebrows (`SLOT_BROWS = 0x7C50_AD43`) when hair details
     // changed so `ResolveStrandHair` immediately re-evaluates `details.eyebrow_color`!
     if refresh_hair {
@@ -829,7 +857,10 @@ pub fn sync_body_details_on_ped(
             }
         };
         for p in &cur {
-            if is_body_piece(p.item) && !steps.iter().any(|s| s.item == p.item && s.add) {
+            let is_skin = is_body_piece(p.item)
+                || p.slot == crate::body_details::SLOT_BODYUPPERS
+                || p.slot == crate::body_details::SLOT_BODYLOWERS;
+            if is_skin && !steps.iter().any(|s| s.item == p.item && s.add) {
                 steps.push(Step {
                     item: p.item,
                     variant: if p.variant != 0 { p.variant } else { BASE_VARIANT },

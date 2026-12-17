@@ -236,7 +236,9 @@ extern "C" fn set_stretch_style(i: usize) {
     if let Some(&t) = StretchmarksStyle::ALL.get(i) {
         update_sculpt_draft(|p| {
             p.details.stretchmarks_style = t;
-            if t != StretchmarksStyle::Off && p.details.stretchmarks < 0.05 {
+            if t == StretchmarksStyle::Off {
+                p.details.stretchmarks = 0.0;
+            } else if p.details.stretchmarks < 0.05 {
                 p.details.stretchmarks = 1.0;
             }
         });
@@ -247,14 +249,20 @@ extern "C" fn set_stretch_amt(i: usize) {
     let v = idx_to_unit(i);
     update_sculpt_draft(|p| {
         p.details.stretchmarks = v;
-        if v > 0.0 && p.details.stretchmarks_style == StretchmarksStyle::Off {
+        if v < 0.005 {
+            p.details.stretchmarks = 0.0;
+            p.details.stretchmarks_style = StretchmarksStyle::Off;
+        } else if p.details.stretchmarks_style == StretchmarksStyle::Off {
             p.details.stretchmarks_style = StretchmarksStyle::HipsThighs;
         }
     });
 }
 
 extern "C" fn values_tan_style(ctx: *mut c_void, push: CValuesPush) {
-    for t in TanlinesStyle::ALL { push_str(ctx, push, t.label()); }
+    let is_male = sculpt_slot().is_male();
+    for t in TanlinesStyle::ALL {
+        push_str(ctx, push, t.label_for_gender(is_male));
+    }
 }
 extern "C" fn get_tan_style() -> usize {
     let cur = current_draft_for_sculpt().details.tanlines_style;
@@ -264,7 +272,9 @@ extern "C" fn set_tan_style(i: usize) {
     if let Some(&t) = TanlinesStyle::ALL.get(i) {
         update_sculpt_draft(|p| {
             p.details.tanlines_style = t;
-            if t != TanlinesStyle::Off && p.details.tanlines < 0.05 {
+            if t == TanlinesStyle::Off {
+                p.details.tanlines = 0.0;
+            } else if p.details.tanlines < 0.05 {
                 p.details.tanlines = 1.0;
             }
         });
@@ -275,7 +285,10 @@ extern "C" fn set_tan_amt(i: usize) {
     let v = idx_to_unit(i);
     update_sculpt_draft(|p| {
         p.details.tanlines = v;
-        if v > 0.0 && p.details.tanlines_style == TanlinesStyle::Off {
+        if v < 0.005 {
+            p.details.tanlines = 0.0;
+            p.details.tanlines_style = TanlinesStyle::Off;
+        } else if p.details.tanlines_style == TanlinesStyle::Off {
             p.details.tanlines_style = TanlinesStyle::Bikini;
         }
     });

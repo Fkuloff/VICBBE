@@ -222,6 +222,7 @@ enum WardrobeRowKind {
     PubicHairColor,
     ArmpitHairStyle,
     ArmpitHairColor,
+    RemoveAllBodyHair,
     Uncapped,
     DeleteCustomPreset,
     ResetAll,
@@ -332,6 +333,7 @@ const FEMALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::PubicHairColor,
     WardrobeRowKind::ArmpitHairStyle,
     WardrobeRowKind::ArmpitHairColor,
+    WardrobeRowKind::RemoveAllBodyHair,
     WardrobeRowKind::Uncapped,
     WardrobeRowKind::DeleteCustomPreset,
     WardrobeRowKind::ResetAll,
@@ -440,6 +442,7 @@ const MALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::Groom(GroomCategory::ChestHair),
     WardrobeRowKind::Groom(GroomCategory::LegHair),
     WardrobeRowKind::Groom(GroomCategory::FullBodyHair),
+    WardrobeRowKind::RemoveAllBodyHair,
     WardrobeRowKind::Uncapped,
     WardrobeRowKind::DeleteCustomPreset,
     WardrobeRowKind::ResetAll,
@@ -2721,7 +2724,10 @@ fn format_row_label(row: WardrobeRowKind, view: &LabelView, draft: &BodyPreset) 
             format!("Stretchmarks: {} {:.0}%", slider_bar(v, 0.0, 1.0), v * 100.0)
         }
         WardrobeRowKind::TanlinesStyle => {
-            format!("Tanlines Style: {} (L/R)", draft.details.tanlines_style.label())
+            format!(
+                "Tanlines Style: {} (L/R)",
+                draft.details.tanlines_style.label_for_gender(slot.is_male())
+            )
         }
         WardrobeRowKind::Tanlines => {
             let v = draft.details.tanlines;
@@ -2760,6 +2766,7 @@ fn format_row_label(row: WardrobeRowKind, view: &LabelView, draft: &BodyPreset) 
         WardrobeRowKind::ArmpitHairColor => {
             format!("Armpit Hair Color: {} (L/R)", draft.details.armpit_hair_color.label())
         }
+        WardrobeRowKind::RemoveAllBodyHair => "Remove All Body Hair (Smooth)".to_owned(),
         WardrobeRowKind::Uncapped => {
             format!("Uncapped Limits: {}", if draft.uncapped { "ON (Extreme)" } else { "OFF" })
         }
@@ -3687,6 +3694,37 @@ fn select_row(idx: usize, now_ms: u64) {
             );
             refresh_all_labels(now_ms);
         }
+        WardrobeRowKind::RemoveAllBodyHair => {
+            let (slot, mut draft) = state::get_ingame_draft().unwrap_or_else(|| {
+                let sl = active_player_slot();
+                let d = state::effective_preset(sl).unwrap_or_else(|| {
+                    BodyPreset::stock(
+                        format!("{} Custom", sl.display_name()),
+                        if sl.is_male() { BodyGender::Male } else { BodyGender::Female },
+                    )
+                });
+                (sl, d)
+            });
+            draft.details.pubic_hair_style = PubicHairStyle::Shaved;
+            draft.details.armpit_hair_style = ArmpitHairStyle::Shaved;
+            if slot.is_male() {
+                draft.details.chest_hair_removed = true;
+                draft.details.leg_hair_removed = true;
+                draft.details.full_body_hair_removed = true;
+                hair_makeup::clear_all_body_hair(now_ms);
+            }
+            state::set_ingame_draft(Some((slot, draft)));
+            if let Ok(mut s) = SESSION.lock() {
+                s.modified_sliders = true;
+                s.dirty_session = true;
+                s.pending_delete_slug = None;
+            }
+            queue_toast(
+                "VI Body Studio",
+                format!("Removed all body hair for {}", slot.display_name()),
+            );
+            refresh_all_labels(now_ms);
+        }
         WardrobeRowKind::DeleteCustomPreset => {
             delete_selected_custom_preset(now_ms);
         }
@@ -3742,6 +3780,7 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
             | WardrobeRowKind::RenameFacePreset
             | WardrobeRowKind::DeleteFacePreset
             | WardrobeRowKind::ClearAllMakeup
+            | WardrobeRowKind::RemoveAllBodyHair
             | WardrobeRowKind::DeleteCustomPreset
             | WardrobeRowKind::ResetAll
     ) {
@@ -3836,6 +3875,27 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
                     s.modified_face_sliders = true;
                     s.dirty_session = true;
                     s.pending_delete_face_slug = None;
+                }
+            } else if slot.is_male()
+                && matches!(
+                    cat,
+                    GroomCategory::ChestHair
+                        | GroomCategory::LegHair
+                        | GroomCategory::FullBodyHair
+                )
+            {
+                let removed = hair_makeup::selected_item(cat) == 0;
+                match cat {
+                    GroomCategory::ChestHair => draft.details.chest_hair_removed = removed,
+                    GroomCategory::LegHair => draft.details.leg_hair_removed = removed,
+                    GroomCategory::FullBodyHair => draft.details.full_body_hair_removed = removed,
+                    _ => {}
+                }
+                state::set_ingame_draft(Some((slot, draft)));
+                if let Ok(mut s) = SESSION.lock() {
+                    s.modified_sliders = true;
+                    s.dirty_session = true;
+                    s.pending_delete_slug = None;
                 }
             }
             refresh_all_labels(now_ms);
@@ -4025,7 +4085,9 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
             let pos = all.iter().position(|&t| t == draft.details.stretchmarks_style).unwrap_or(0) as isize;
             let next = (pos + if dir >= 0.0 { 1 } else { -1 }).rem_euclid(all.len() as isize) as usize;
             draft.details.stretchmarks_style = all[next];
-            if draft.details.stretchmarks_style != StretchmarksStyle::Off && draft.details.stretchmarks < 0.05 {
+            if draft.details.stretchmarks_style == StretchmarksStyle::Off {
+                draft.details.stretchmarks = 0.0;
+            } else if draft.details.stretchmarks < 0.05 {
                 draft.details.stretchmarks = 1.0;
             }
             if let Ok(mut s) = SESSION.lock() {
@@ -4037,7 +4099,10 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
         WardrobeRowKind::Stretchmarks => {
             let d = if fine { 0.02 } else { 0.10 } * dir;
             draft.details.stretchmarks = ((draft.details.stretchmarks + d).clamp(0.0, 1.0) * 100.0).round() / 100.0;
-            if draft.details.stretchmarks > 0.0 && draft.details.stretchmarks_style == StretchmarksStyle::Off {
+            if draft.details.stretchmarks < 0.005 {
+                draft.details.stretchmarks = 0.0;
+                draft.details.stretchmarks_style = StretchmarksStyle::Off;
+            } else if draft.details.stretchmarks_style == StretchmarksStyle::Off {
                 draft.details.stretchmarks_style = StretchmarksStyle::HipsThighs;
             }
             if let Ok(mut s) = SESSION.lock() {
@@ -4051,7 +4116,9 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
             let pos = all.iter().position(|&t| t == draft.details.tanlines_style).unwrap_or(0) as isize;
             let next = (pos + if dir >= 0.0 { 1 } else { -1 }).rem_euclid(all.len() as isize) as usize;
             draft.details.tanlines_style = all[next];
-            if draft.details.tanlines_style != TanlinesStyle::Off && draft.details.tanlines < 0.05 {
+            if draft.details.tanlines_style == TanlinesStyle::Off {
+                draft.details.tanlines = 0.0;
+            } else if draft.details.tanlines < 0.05 {
                 draft.details.tanlines = 1.0;
             }
             if let Ok(mut s) = SESSION.lock() {
@@ -4063,7 +4130,10 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
         WardrobeRowKind::Tanlines => {
             let d = if fine { 0.02 } else { 0.10 } * dir;
             draft.details.tanlines = ((draft.details.tanlines + d).clamp(0.0, 1.0) * 100.0).round() / 100.0;
-            if draft.details.tanlines > 0.0 && draft.details.tanlines_style == TanlinesStyle::Off {
+            if draft.details.tanlines < 0.005 {
+                draft.details.tanlines = 0.0;
+                draft.details.tanlines_style = TanlinesStyle::Off;
+            } else if draft.details.tanlines_style == TanlinesStyle::Off {
                 draft.details.tanlines_style = TanlinesStyle::Bikini;
             }
             if let Ok(mut s) = SESSION.lock() {
@@ -4275,6 +4345,7 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
         | WardrobeRowKind::RenameFacePreset
         | WardrobeRowKind::DeleteFacePreset
         | WardrobeRowKind::ClearAllMakeup
+        | WardrobeRowKind::RemoveAllBodyHair
         | WardrobeRowKind::DeleteCustomPreset
         | WardrobeRowKind::ResetAll => return,
     }
@@ -4348,6 +4419,26 @@ fn reset_single_row(idx: usize, now_ms: u64) {
                     s.dirty_session = true;
                     s.pending_delete_face_slug = None;
                 }
+            } else if slot.is_male()
+                && matches!(
+                    cat,
+                    GroomCategory::ChestHair
+                        | GroomCategory::LegHair
+                        | GroomCategory::FullBodyHair
+                )
+            {
+                match cat {
+                    GroomCategory::ChestHair => draft.details.chest_hair_removed = true,
+                    GroomCategory::LegHair => draft.details.leg_hair_removed = true,
+                    GroomCategory::FullBodyHair => draft.details.full_body_hair_removed = true,
+                    _ => {}
+                }
+                state::set_ingame_draft(Some((slot, draft)));
+                if let Ok(mut s) = SESSION.lock() {
+                    s.modified_sliders = true;
+                    s.dirty_session = true;
+                    s.pending_delete_slug = None;
+                }
             }
             refresh_all_labels(now_ms);
             return;
@@ -4381,16 +4472,14 @@ fn reset_single_row(idx: usize, now_ms: u64) {
         WardrobeRowKind::CalfBone => draft.bones.calf_bone_scale = 1.0,
         WardrobeRowKind::NormalTier => draft.normal_tier = NormalTier::Auto,
         WardrobeRowKind::Cellulite => draft.details.cellulite = 0.0,
-        WardrobeRowKind::StretchmarksStyle => {
+        WardrobeRowKind::StretchmarksStyle | WardrobeRowKind::Stretchmarks => {
             draft.details.stretchmarks_style = StretchmarksStyle::Off;
             draft.details.stretchmarks = 0.0;
         }
-        WardrobeRowKind::Stretchmarks => draft.details.stretchmarks = 0.0,
-        WardrobeRowKind::TanlinesStyle => {
+        WardrobeRowKind::TanlinesStyle | WardrobeRowKind::Tanlines => {
             draft.details.tanlines_style = TanlinesStyle::Off;
             draft.details.tanlines = 0.0;
         }
-        WardrobeRowKind::Tanlines => draft.details.tanlines = 0.0,
         WardrobeRowKind::BodySweat => draft.details.body_sweat = 0.0,
         WardrobeRowKind::BodyOil => draft.details.body_oil = 0.0,
         WardrobeRowKind::FacepaintStyle => {

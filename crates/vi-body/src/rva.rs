@@ -196,6 +196,19 @@ pub const ENTRY_RESOLVE_PIECE_ASSETS: &[u8] = &[
 ];
 pub const RVA_ITEM_DEF_LOOKUP: usize = 0x0006_5FB0;
 
+/// Verified 1.0.2.1 per-component shader-group cloner (`0x144F96060`, 19-byte RIP-free prologue)
+/// and its allocator / clone-ctor / texture-residency helpers so `ped_standard_eye` receives an
+/// owned cloned `grmShaderGroup` when a custom `EyeColor` albedo is active on a tracked player ped.
+pub const RVA_MAYBE_CLONE_SG: usize = 0x04F9_6060;
+pub const ENTRY_MAYBE_CLONE_SG: &[u8] = &[
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x58,
+    0x48, 0x89, 0xD6,
+];
+pub const RVA_ENGINE_ALLOC: usize = 0x04F9_7130;
+pub const RVA_CLONE_SHADER_GROUP: usize = 0x04F9_6310;
+pub const RVA_IS_TEX_RESIDENT: usize = 0x04DA_14A0;
+pub const RVA_BIND_SG_TEX_PARAM: usize = 0x0516_0E40;
+
 // --- Direct game calls ---
 pub const RVA_GET_ENT_TBL: usize = 0x04D9_FA40;
 pub const RVA_EXPR_COMP_IDX: usize = 0x0ABC_3B18;
