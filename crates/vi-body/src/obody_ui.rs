@@ -96,15 +96,16 @@ const HASH_ROW_FIELDS: [u32; MAX_OBODY_ROWS] = build_row_field_hashes();
 /// Unique `_uniqueId` range (`"OBD\0" | row_idx`) echoed back in `EV_ITEM_FOCUSED` / `HashParameter`.
 const OBODY_UID_BASE: u32 = 0x4F42_4400;
 
-/// Disjoint local text label hashes inside `wardrobe_studio`'s `0xBEBE_6000..=0xBEBE_63FF` table:
-/// - `0xBEBE_6100..0xBEBE_615F`: row label ping-pong A (96 slots)
-/// - `0xBEBE_6160..0xBEBE_61BF`: row label ping-pong B (96 slots)
-/// - `0xBEBE_61C0..0xBEBE_621F`: row value ping-pong A (96 slots)
-/// - `0xBEBE_6220..0xBEBE_627F`: row value ping-pong B (96 slots)
-const TXT_LBL_A: u32 = 0xBEBE_6100;
-const TXT_LBL_B: u32 = 0xBEBE_6160;
-const TXT_VAL_A: u32 = 0xBEBE_61C0;
-const TXT_VAL_B: u32 = 0xBEBE_6220;
+/// Disjoint local text label hashes inside `wardrobe_studio`'s `0xBEBE_9000..=0xBEBE_97FF` table
+/// (completely disjoint from VISF Pester's `0xBEBE_6000..=0xBEBE_64FF` phone app labels!):
+/// - `0xBEBE_9100..0xBEBE_915F`: row label ping-pong A (96 slots)
+/// - `0xBEBE_9160..0xBEBE_91BF`: row label ping-pong B (96 slots)
+/// - `0xBEBE_91C0..0xBEBE_921F`: row value ping-pong A (96 slots)
+/// - `0xBEBE_9220..0xBEBE_927F`: row value ping-pong B (96 slots)
+const TXT_LBL_A: u32 = 0xBEBE_9100;
+const TXT_LBL_B: u32 = 0xBEBE_9160;
+const TXT_VAL_A: u32 = 0xBEBE_91C0;
+const TXT_VAL_B: u32 = 0xBEBE_9220;
 
 // `GENERIC_DYNAMIC_LIST` (`0x2848_F83F`) event hashes (`data.rpf@0x11deb000` & `0x11ded000`)
 const EV_TYPE_ITEM_FOCUSED: u32 = 0x9847_50E7;

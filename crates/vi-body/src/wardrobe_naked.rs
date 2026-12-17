@@ -24,9 +24,9 @@ use crate::wardrobe_studio::{
     self, SHOP_ROOT, current_script_ctx, read_safe, resolve_live_shop_root,
 };
 
-// Dedicated text hashes inside our `0xBEBE_6000..=0xBEBE_60FF` local text table.
-pub const TXT_OUTFIT_NAKED: u32 = 0xBEBE_60A0;
-pub const TXT_OUTFIT_NAKED_EQ: u32 = 0xBEBE_60A1;
+// Dedicated text hashes inside our `0xBEBE_9000..=0xBEBE_90FF` local text table.
+pub const TXT_OUTFIT_NAKED: u32 = 0xBEBE_90A0;
+pub const TXT_OUTFIT_NAKED_EQ: u32 = 0xBEBE_90A1;
 
 // Verified 1.0.2.1 atomic clothing composer RVAs (`wardrobe.rs:38-63` & `1194-1285`).
 const RVA_GET_PED_COMP: usize = 0x00FE_83B0;
