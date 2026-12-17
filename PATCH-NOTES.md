@@ -1,3 +1,24 @@
+## VICBBE v1.4.0 — Full Hair, Makeup, Facepaint, Tattoos, Piercings, Ethnicity & Skin Shade Studio + Jason Bodybuilder Lv5
+
+- **Full Native Salon & Grooming Studio Inside Safehouse Wardrobe `BODY STUDIO` (with Native Salon Zoom Camera):**
+  - **Native Salon Face-Zoom Camera:** Automatically transitions to the game's real salon/barbershop close-up face camera (`wardrobe_cam.rs`) whenever hovering hair, makeup, facepaint, piercings, eyes, lips, or ethnicity rows, and zooms smoothly back out for body sliders.
+  - **All Player + NPC Hairstyles (Strictly Gender-Isolated):** Full access to `231` female and `257` male hairstyles plus `52`/`63` hair colors and Jason facial hair styles & colors, right inside `BODY STUDIO`.
+  - **Fully Mix-and-Match Makeup & Nails:** Independent rows for **Full Makeup Presets**, **Eyeshadow**, **Eyeliner**, **Face / Foundation**, **Blush**, **Lipstick**, **Lip Gloss**, **Lip Liner**, **Eyebrow Styles & 305 Eyebrow Colors**, **Eyelashes & Lash Colors**, **Fingernails**, and **Toenails**.
+  - **Gender-Isolated 3D Lip Sculpting (`FaceEngine` DOFs):** Real 3D lip shape presets (`face_lips.rs`), strictly isolated between female and male characters.
+  - **Native Layer-0 Facepaint (`CPedDecoration` / `PS_DecorationBlend`):** `15` native facepaint styles, `21` custom linear RGB colors, `4` cosmetic PBR finishes (**Glossy**, **Wet Gloss**, **Satin**, **Matte**), and `0–100%` opacity — rendered natively underneath all retail makeup so lipstick, eyeshadow, eyeliner, and blush layer cleanly on top of every facepaint style without flour grain.
+  - **Separated Earrings, Piercings & Teeth/Grillz:** Independent mix-and-match rows for **Earrings**, **Earlobe**, **Left/Right Upper Ear**, **Nose**, **Lip**, and **Left/Right Eyebrow** piercings, plus **Teeth / Grillz** with live automatic mouth-open preview while browsing.
+  - **Full-Body Native Tattoos:** Independent zone rows for **Head / Neck**, **Left Arm**, **Right Arm**, **Hands / Fingers**, **Chest**, **Back**, **Left Leg**, and **Right Leg** (`CPedDecoration` coexistence keeps facepaint intact alongside tattoos).
+- **Ethnicity / Race, Body Skin Shade, Skin Tone & Iris Eye Colors (Lucia, Mandy, Vicky & Jason):**
+  - **6 Ethnic Head Skin Sets** (`African`, `East Asian`, `Caucasian`, `Hispanic / Latino`, `Middle Eastern`, `South Asian`), **6 Body Skin Shades** (`Porcelain Fair`, `Light`, `Warm Golden`, `Olive / Medium`, `Rich Brown`, `Deep Ebony`, plus `Match Ethnicity`), **132 Native Skin Tones**, and **13 Native Iris Eye Colors**.
+  - **Seamless Head-to-Toe & Full Nude Anatomy Matching:** Matches head, neck, torso, legs, 3D nipples (`SLOT_BODYNIPPLES`), female genitals (`SLOT_FEMALE_GENITALS`), and male genitals (`SLOT_MALE_GENITALS`) cleanly while preserving original normal/spec maps, muscle definition, and tattoos.
+  - **Full `Mandy-Areola-Patcher` Compatibility Across Every Shade:** Keeps Mandy's patched `27d85c83d55837f1` intact on `Default` and `Light` / `Caucasian`, uses clean unpatched Light skin (`0xD226_1FF5_75ED_0C50`) for Lucia & Vicky so they never double-stack areolas, injects native `fr1` Mode-5 areolas (`0x961F_56BD`) for Mandy on the other 5 shades, calibrates Mode-5 areola color (`PackMode5Overlays`) without altering original shape/mask/UVs, and matches dark-skin vulva overlays (`0xDDD2_3F50` / `0x775F_AC07`) seamlessly.
+- **Jason Bodybuilder Lv5 & Jacked Male Body Types:**
+  - Proportionate male Level 5 steroid/bodybuilder normals & jacked male NPC body presets for Jason (strictly male-isolated).
+- **Independent Custom Face Presets + On-Screen Naming:**
+  - Save, name/rename, load, and delete **Face Presets** (hair, makeup, lips, facepaint, piercings, grillz, eyes, ethnicity, skin shade) independently from **Body Presets**, plus custom naming for Body Presets so switching body types never wipes your face look.
+
+---
+
 ## VICBBE v1.3.2 — Native Body Sweat & Glossy Body Oil (All Characters)
 
 - **Native Body Sweat (`0–100%`, Live Per-Frame — Zero Reload):**

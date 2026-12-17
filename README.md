@@ -1,6 +1,6 @@
-# VICBBE — Native CBBE / BodySlide & Naked Wardrobe for an Xbox title
+# VICBBE — Native CBBE / BodySlide, Face/Hair/Makeup Studio & Naked Wardrobe for an Xbox title
 
-**`v1.3.0` (WIP)** — Supports **Lucia, Mandy, Vicki, Jason (WIP), and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation, plus **Calf Bone, Native Skin Details (Cellulite, Stretchmarks, Tanlines), and 3D Pubic/Armpit Hair (WIP)**.
+**`v1.4.0`** — Supports **Lucia, Mandy, Vicki, Jason, and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation, **Full Hair/Makeup/Facepaint/Tattoos/Piercings/Grillz/Ethnicity/Skin Shade/Eye Color Studio**, **Native Salon Zoom Camera**, **Independent Face & Body Presets**, **Jason & Lucia Bodybuilder Lv5**, **Native Body Sweat & Body Oil**, and **3D Pubic/Armpit Hair**.
 
 Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, compatible with **BBC Mods** and **VISF**).
 
