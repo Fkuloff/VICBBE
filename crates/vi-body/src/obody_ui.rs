@@ -1057,23 +1057,32 @@ fn poll_trigger_pressed(now_ms: u64) -> bool {
 // Row Building, Live Preview, Commit & Revert
 // =================================================================================================
 
-fn build_rows_for_session(has_alt_target: bool) -> Vec<RowKind> {
+fn build_rows_for_session_with_presets(
+    presets: Vec<(String, String)>,
+    has_alt_target: bool,
+) -> Vec<RowKind> {
     let mut rows = Vec::with_capacity(MAX_OBODY_ROWS);
     rows.push(RowKind::Header);
-    // Put all installed CBBE presets right at the top for immediate scroll-and-apply!
-    let reserved_footer = if has_alt_target { 4 } else { 3 };
-    let max_presets = MAX_OBODY_ROWS.saturating_sub(1 + reserved_footer);
-    for (slug, name) in state::female_preset_list().into_iter().take(max_presets) {
-        rows.push(RowKind::Preset { slug, name });
-    }
+    // Keep action rows right under Header (ABOVE presets) so:
+    // 1. Opening OBody lands on `RandomPreset` instead of overwriting the NPC's current body on focus.
+    // 2. Saving a rolled random preset only moves 1 row down without hovering over other presets.
     rows.push(RowKind::RandomPreset);
     rows.push(RowKind::SaveForModel);
     if has_alt_target {
         rows.push(RowKind::SwitchTarget);
     }
-    // Keep Vanilla Stock at the very bottom so scrolling between presets & Save never accidentally resets!
+    let reserved_overhead = rows.len() + 1; // +1 for trailing `VanillaStock`
+    let max_presets = MAX_OBODY_ROWS.saturating_sub(reserved_overhead);
+    for (slug, name) in presets.into_iter().take(max_presets) {
+        rows.push(RowKind::Preset { slug, name });
+    }
+    // Keep Vanilla Stock at the very bottom so scrolling between presets never accidentally resets.
     rows.push(RowKind::VanillaStock);
     rows
+}
+
+fn build_rows_for_session(has_alt_target: bool) -> Vec<RowKind> {
+    build_rows_for_session_with_presets(state::female_preset_list(), has_alt_target)
 }
 
 fn preset_display_name_for_slug(rows: &[RowKind], slug: &str) -> String {
@@ -1286,6 +1295,25 @@ fn open_window_for_target(now_ms: u64) {
     }
 }
 
+/// Applies `chosen` immediately to `target` AND persists it to disk:
+/// - Story characters (`Lucia`/`Mandy`/`Vicky`) -> `assignments.json` (clearing stale per-instance
+///   `npc_overrides` whenever Tier 4 is active so independent Face Presets stay merged and future
+///   Wardrobe Body Studio changes are never shadowed).
+/// - All other NPCs -> `obody.json` (`npc_model_assignments`) + live `(ped, handle)` override.
+fn commit_target_preset(target: &TargetedPed, chosen: Option<String>) {
+    let key = (target.ped, target.handle);
+    state::save_preset_for_target(target.story_slot, target.model_key, chosen.clone());
+    let story_uses_slot_tier = target.story_slot.is_some() && (target.is_player || state::apply_to_npcs());
+    if story_uses_slot_tier {
+        state::restore_npc_instance_override(key, None);
+    } else {
+        state::set_npc_instance_override(key, chosen.clone());
+    }
+    if chosen.is_none() && rva::is_ped_handle_live(target.ped, target.handle) {
+        morphs::restore_vanilla_bodyshape(target.ped, target.is_male, target.story_slot);
+    }
+}
+
 fn close_window(commit: bool, close_native_app: bool) {
     OPEN.store(false, Ordering::Release);
     HELD_NPC_PED.store(0, Ordering::Release);
@@ -1301,23 +1329,18 @@ fn close_window(commit: bool, close_native_app: bool) {
             } else {
                 Some(sess.preview_slug.clone())
             };
-            state::set_npc_instance_override(key, chosen.clone());
-            if chosen.is_none() && rva::is_ped_handle_live(sess.target.ped, sess.target.handle) {
-                morphs::restore_vanilla_bodyshape(
-                    sess.target.ped,
-                    sess.target.is_male,
-                    sess.target.story_slot,
-                );
-            }
+            commit_target_preset(&sess.target, chosen.clone());
             let pname = preset_display_name_for_slug(&sess.rows, &sess.preview_slug);
             toast_msg = Some((
-                "VI OBody",
-                format!("Applied {pname} to {}.", sess.target.display_name),
+                "VI OBody Saved",
+                format!("Saved {pname} for {}.", sess.target.display_name),
             ));
             tracing::info!(
-                "vi_body [obody]: committed {:?} onto {:?}",
+                "vi_body [obody]: committed & saved {:?} onto {:?} (slot={:?}, model={:#018x})",
                 chosen.as_deref().unwrap_or("Vanilla Stock"),
-                sess.target.display_name
+                sess.target.display_name,
+                sess.target.story_slot,
+                sess.target.model_key
             );
         } else {
             // Cancel / Back -> cleanly restore exact pre-preview state!
@@ -1457,16 +1480,7 @@ fn handle_gdl_action(action: GdlAction, now_ms: u64) {
                                 } else {
                                     Some(sess.preview_slug.clone())
                                 };
-                                state::save_preset_for_target(
-                                    sess.target.story_slot,
-                                    sess.target.model_key,
-                                    slug_opt.clone(),
-                                );
-                                // Also commit immediately on the live instance so it's saved & active.
-                                state::set_npc_instance_override(
-                                    (sess.target.ped, sess.target.handle),
-                                    slug_opt,
-                                );
+                                commit_target_preset(&sess.target, slug_opt);
                                 sess.prev_active_slug = sess.preview_slug.clone();
                                 sess.prev_override = state::get_npc_instance_override((
                                     sess.target.ped,
@@ -1675,5 +1689,21 @@ mod tests {
             classify_gdl_event([EV_TYPE_ITEM_SELECTED, 0, OBODY_UID_BASE + 7, 0, 0, 0]),
             GdlAction::SelectRow(Some(7))
         );
+    }
+
+    #[test]
+    fn obody_rows_place_random_and_save_above_presets() {
+        let presets = vec![
+            ("curvy".to_owned(), "Curvy".to_owned()),
+            ("slim".to_owned(), "Slim".to_owned()),
+        ];
+        let rows = build_rows_for_session_with_presets(presets, true);
+        assert_eq!(rows[0], RowKind::Header);
+        assert_eq!(rows[1], RowKind::RandomPreset);
+        assert_eq!(rows[2], RowKind::SaveForModel);
+        assert_eq!(rows[3], RowKind::SwitchTarget);
+        assert!(matches!(rows[4], RowKind::Preset { ref slug, .. } if slug == "curvy"));
+        assert!(matches!(rows[5], RowKind::Preset { ref slug, .. } if slug == "slim"));
+        assert_eq!(rows[6], RowKind::VanillaStock);
     }
 }
