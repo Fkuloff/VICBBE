@@ -1,3 +1,22 @@
+## VICBBE v1.4.3 — Eye Color Fix, Separate Chest/Arm Hair, Male Makeup & Grooming, Skin Tone Persistence & Tanlines
+
+- **Fixed Eye Color Swapping (Procedural Eye Override + Variation Cache Bypass):**
+  - Hooked `SubmitPedEyes` (`0x0512_8FF0`) to clear the per-ped `t136` procedural eye preset index (`v49 = -1`) for tracked story protagonists whenever a non-Default `EyeColor` is selected, preventing Jason's stock procedural blue preset (`0xa1c395d3`) from overriding `diffusetex` while preserving full native corneal refraction, pupil dilation, sclera tinting, and instant revert to `Default`.
+  - Salted `HashVariationItems` (`0x01C7_5040`) deterministically on appearance/hair changes and removed the stale material-override flag write so `ResolvePieceAssets` and `BindCompTextures` always stream and bind the selected iris texture cleanly.
+- **Separated Jason Chest Hair & Arm Hair + Armpit/Pubic Hair Fixes:**
+  - Added independent **`Chest Hair`** and **`Arm Hair`** toggles on Jason driven natively on GPU via `GetHairCutMask` (`0x0556_7FB0`) using disjoint verified `SLOT_BODYUPPERS` subgroup masks (`UPPER_CHEST_HAIR_MASK` / `UPPER_ARM_HAIR_MASK`) so you can keep chest hair without arm hair or arm hair without chest hair without touching armpit strands.
+  - Includes armpit hair apply/visibility/arms-up preview and distinct **Natural** vs **Full Thick Bush** pubic hair tiers.
+- **Fixed Skin Tone Persistence & Save-Reload Safety:**
+  - Persisted selected `SLOT_SKINTONE` across clothing changes, outfit swaps, and save reloads with a post-spawn settle delay so newly loaded saves never crash from overlapping async ped composes.
+- **Unlocked Unisex Makeup for Jason, `Clear All Makeup` & Jason Clean Shaven:**
+  - Unlocked full mix-and-match makeup options (eyeshadow, eyeliner, foundation, blush, lipstick, lip gloss, lip liner) on Jason alongside Lucia, Mandy, and Vicki.
+  - Added a 1-click **`Clear All Makeup`** option for both male and female characters and fixed **`Clean Shaven`** on Jason so beards/stubble remove completely.
+- **Fixed Cellulite/Stretchmarks Separation & Male / Dark-Skin Tanlines:**
+  - Separated Cellulite and Stretchmarks onto pure single-layer Mode-6 presets so adjusting stretchmarks no longer forces cellulite to 100%.
+  - Added verified male-only tanline & sunburn silhouettes (`Shirtless & Trunks`, `Shirtless & Boardshorts`, `Tank & Shorts`, `T-Shirt & Shorts`, `Beach Sunburn`) for Jason and calibrated Mode-4 melanin contrast for dark skin tones.
+
+---
+
 ## VICBBE v1.4.2 — VI OBody Overhaul & Make NPC Naked Toggle
 
 - **NEW — Native `Make NPC Naked` Toggle Inside VI OBody (`ON` / `OFF`):**

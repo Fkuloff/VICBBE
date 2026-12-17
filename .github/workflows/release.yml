@@ -87,11 +87,11 @@ jobs:
           } else {
             if ($notesFile) {
               gh release create $tag @assets `
-                --title "VICBBE $tag — VI OBody Overhaul & Make NPC Naked Toggle" `
+                --title "VICBBE $tag — Eye Color Fix, Separate Chest/Arm Hair, Male Makeup & Tanlines" `
                 --notes-file $notesFile
             } else {
               gh release create $tag @assets `
-                --title "VICBBE $tag — VI OBody Overhaul & Make NPC Naked Toggle" `
+                --title "VICBBE $tag — Eye Color Fix, Separate Chest/Arm Hair, Male Makeup & Tanlines" `
                 --notes "VICBBE $tag"
             }
           }
