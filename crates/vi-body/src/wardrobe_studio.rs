@@ -330,7 +330,7 @@ const FEMALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::ResetAll,
 ];
 
-/// Male Wardrobe Body Studio rows (Jason — male musculature + anatomy, zero female breast/makeup sliders).
+/// Male Wardrobe Body Studio rows (Jason — male musculature + anatomy + full unisex makeup).
 const MALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::PresetCycle,
     WardrobeRowKind::SaveNewPreset,
@@ -349,11 +349,18 @@ const MALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::Groom(GroomCategory::HairColor),
     WardrobeRowKind::Groom(GroomCategory::FacialHair),
     WardrobeRowKind::Groom(GroomCategory::FacialHairColor),
+    WardrobeRowKind::Groom(GroomCategory::MakeupPreset),
+    WardrobeRowKind::Groom(GroomCategory::Eyeshadow),
+    WardrobeRowKind::Groom(GroomCategory::Eyeliner),
+    WardrobeRowKind::Groom(GroomCategory::FaceMakeup),
+    WardrobeRowKind::Groom(GroomCategory::Blush),
     WardrobeRowKind::FacepaintStyle,
     WardrobeRowKind::FacepaintColor,
     WardrobeRowKind::FacepaintFinish,
     WardrobeRowKind::FacepaintOpacity,
     WardrobeRowKind::Groom(GroomCategory::Lips),
+    WardrobeRowKind::Groom(GroomCategory::LipGloss),
+    WardrobeRowKind::Groom(GroomCategory::LipLiner),
     WardrobeRowKind::LipPreset,
     WardrobeRowKind::LipFullness,
     WardrobeRowKind::LipUpper,
@@ -363,6 +370,7 @@ const MALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::Groom(GroomCategory::Eyebrows),
     WardrobeRowKind::EyebrowColor,
     WardrobeRowKind::Groom(GroomCategory::Eyelashes),
+    WardrobeRowKind::Groom(GroomCategory::EyelashColor),
     WardrobeRowKind::Groom(GroomCategory::Fingernails),
     WardrobeRowKind::Groom(GroomCategory::Toenails),
     WardrobeRowKind::Groom(GroomCategory::PiercingsNose),
@@ -698,6 +706,10 @@ pub(crate) fn set_in_our_refresh(v: bool) {
     IN_OUR_REFRESH.with(|f| f.set(v));
 }
 static IN_WARDROBE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn in_wardrobe() -> bool {
+    IN_WARDROBE.load(Ordering::Acquire)
+}
 static SHOP_CTX: AtomicUsize = AtomicUsize::new(0);
 static RESCAN_AFTER_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static LAST_RESCAN_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -3150,7 +3162,7 @@ fn delete_selected_face_preset(now_ms: u64) {
                 s.saved_notice_until = 0;
                 s.notice_was_active = false;
             }
-            let _ = slot;
+            hair_makeup::clear_live_skin_tone_override(slot);
             queue_toast("VI Body Studio", format!("Deleted face preset \"{old_name}\""));
             refresh_all_labels(now_ms);
         }
@@ -3529,6 +3541,7 @@ fn reset_to_stock(now_ms: u64) {
     state::set_ingame_draft(Some((slot, draft)));
     state::assign_preset_slug(slot, String::new());
     state::assign_face_preset_slug(slot, String::new());
+    hair_makeup::select_skin_tone_item(0, now_ms);
     queue_toast("VI Body Studio", format!("Reset {} to Vanilla Stock", slot.display_name()));
     tracing::info!("vi_body [reset]: slot={} reset to Vanilla Stock", slot.display_name());
     refresh_all_labels(now_ms);
@@ -3745,9 +3758,17 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
                 s.pending_delete_face_slug = None;
                 auto_assign_face_slug = Some(slug);
             }
+            hair_makeup::clear_live_skin_tone_override(slot);
         }
         WardrobeRowKind::Groom(cat) => {
             hair_makeup::step(cat, dir, now_ms);
+            if cat == GroomCategory::SkinTone {
+                if let Ok(mut s) = SESSION.lock() {
+                    s.modified_face_sliders = true;
+                    s.dirty_session = true;
+                    s.pending_delete_face_slug = None;
+                }
+            }
             refresh_all_labels(now_ms);
             return;
         }
@@ -4234,6 +4255,13 @@ fn reset_single_row(idx: usize, now_ms: u64) {
     match row {
         WardrobeRowKind::Groom(cat) => {
             hair_makeup::reset_category(cat, now_ms);
+            if cat == GroomCategory::SkinTone {
+                if let Ok(mut s) = SESSION.lock() {
+                    s.modified_face_sliders = true;
+                    s.dirty_session = true;
+                    s.pending_delete_face_slug = None;
+                }
+            }
             refresh_all_labels(now_ms);
             return;
         }
@@ -5833,24 +5861,16 @@ mod tests {
             );
         }
 
-        // Male rows must NEVER include female breast/makeup sliders, MUST include Jason anatomy, and every morph must be male-valid.
+        // Male rows must NEVER include female-only BreastBone or PiercingsUpperEarL, MUST include Jason anatomy, and every morph must be male-valid.
         let mut male_anatomy_count = 0usize;
         for &row in MALE_ROWS {
             assert!(
                 !matches!(
                     row,
                     WardrobeRowKind::BreastBone
-                        | WardrobeRowKind::Groom(GroomCategory::MakeupPreset)
-                        | WardrobeRowKind::Groom(GroomCategory::Eyeshadow)
-                        | WardrobeRowKind::Groom(GroomCategory::Eyeliner)
-                        | WardrobeRowKind::Groom(GroomCategory::FaceMakeup)
-                        | WardrobeRowKind::Groom(GroomCategory::Blush)
-                        | WardrobeRowKind::Groom(GroomCategory::LipGloss)
-                        | WardrobeRowKind::Groom(GroomCategory::LipLiner)
-                        | WardrobeRowKind::Groom(GroomCategory::EyelashColor)
                         | WardrobeRowKind::Groom(GroomCategory::PiercingsUpperEarL)
                 ),
-                "male rows should not include female BreastBone or female Makeup row {row:?}"
+                "male rows should not include female-only row {row:?}"
             );
             if matches!(
                 row,
@@ -5879,6 +5899,15 @@ mod tests {
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::HeadEthnicity)), "{name} missing HeadEthnicity");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::BodySkinShade)), "{name} missing BodySkinShade");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::SkinTone))), "{name} missing SkinTone");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::MakeupPreset))), "{name} missing MakeupPreset");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::Eyeshadow))), "{name} missing Eyeshadow");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::Eyeliner))), "{name} missing Eyeliner");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::FaceMakeup))), "{name} missing FaceMakeup");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::Blush))), "{name} missing Blush");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::Lips))), "{name} missing Lips");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::LipGloss))), "{name} missing LipGloss");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::LipLiner))), "{name} missing LipLiner");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::EyelashColor))), "{name} missing EyelashColor");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::EyeColor)), "{name} missing EyeColor");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::FacepaintStyle)), "{name} missing FacepaintStyle");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::FacepaintColor)), "{name} missing FacepaintColor");

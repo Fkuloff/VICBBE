@@ -351,7 +351,7 @@ fn is_naked_hash(h: u32) -> bool {
     h == TXT_OUTFIT_NAKED || h == TXT_OUTFIT_NAKED_EQ
 }
 
-fn item_def_exists(item: u32) -> bool {
+pub(crate) fn item_def_exists(item: u32) -> bool {
     let b = base();
     if b == 0 {
         return false;
@@ -636,6 +636,7 @@ pub fn sync_body_details_on_ped(
     refresh_skin: bool,
     refresh_hair: bool,
     refresh_appearance: bool,
+    want_skintone: Option<(u32, u32)>,
 ) -> Result<bool, u8> {
     use body_core::{ArmpitHairStyle, PubicHairStyle};
     use crate::body_details::{
@@ -859,6 +860,36 @@ pub fn sync_body_details_on_ped(
                     variant: if p.variant != 0 { p.variant } else { BASE_VARIANT },
                     add: true,
                 });
+            }
+        }
+    }
+
+    // Persist / restore the character's chosen `SLOT_SKINTONE` (`0x2B7F_9BC8`) whenever clothing
+    // changes, outfit swaps, showers, or save reloads wipe or revert it.
+    if let Some((want_item, want_var)) = want_skintone {
+        if want_item != 0 && item_def_exists(want_item) {
+            let already = cur
+                .iter()
+                .any(|p| p.slot == crate::body_details::SLOT_SKINTONE && p.item == want_item);
+            if !already {
+                for p in cur
+                    .iter()
+                    .filter(|p| p.slot == crate::body_details::SLOT_SKINTONE && p.item != want_item)
+                {
+                    steps.push(Step {
+                        item: p.item,
+                        variant: p.variant,
+                        add: false,
+                    });
+                }
+                let var = if want_var != 0 { want_var } else { BASE_VARIANT };
+                if !steps.iter().any(|s| s.item == want_item && s.add) {
+                    steps.push(Step {
+                        item: want_item,
+                        variant: var,
+                        add: true,
+                    });
+                }
             }
         }
     }
