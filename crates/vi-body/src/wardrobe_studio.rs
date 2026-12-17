@@ -184,6 +184,7 @@ enum WardrobeRowKind {
     SaveCurrentFacePreset,
     RenameFacePreset,
     DeleteFacePreset,
+    ClearAllMakeup,
     Groom(GroomCategory),
     HeadEthnicity,
     BodySkinShade,
@@ -244,6 +245,7 @@ const FEMALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::Groom(GroomCategory::Hairstyle),
     WardrobeRowKind::Groom(GroomCategory::HairColor),
     WardrobeRowKind::Groom(GroomCategory::MakeupPreset),
+    WardrobeRowKind::ClearAllMakeup,
     WardrobeRowKind::Groom(GroomCategory::Eyeshadow),
     WardrobeRowKind::Groom(GroomCategory::Eyeliner),
     WardrobeRowKind::Groom(GroomCategory::FaceMakeup),
@@ -355,6 +357,7 @@ const MALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::Groom(GroomCategory::FacialHair),
     WardrobeRowKind::Groom(GroomCategory::FacialHairColor),
     WardrobeRowKind::Groom(GroomCategory::MakeupPreset),
+    WardrobeRowKind::ClearAllMakeup,
     WardrobeRowKind::Groom(GroomCategory::Eyeshadow),
     WardrobeRowKind::Groom(GroomCategory::Eyeliner),
     WardrobeRowKind::Groom(GroomCategory::FaceMakeup),
@@ -2627,6 +2630,7 @@ fn format_row_label(row: WardrobeRowKind, view: &LabelView, draft: &BodyPreset) 
             }
             "Delete Face Preset (Select Saved)".to_owned()
         }
+        WardrobeRowKind::ClearAllMakeup => "Clear All Makeup (Remove)".to_owned(),
         WardrobeRowKind::Groom(cat) => hair_makeup::format_label(cat),
         WardrobeRowKind::HeadEthnicity => {
             format!("Ethnicity / Race: {} (L/R)", draft.details.head_ethnicity.label())
@@ -3655,6 +3659,34 @@ fn select_row(idx: usize, now_ms: u64) {
         WardrobeRowKind::DeleteFacePreset => {
             delete_selected_face_preset(now_ms);
         }
+        WardrobeRowKind::ClearAllMakeup => {
+            hair_makeup::clear_all_makeup(now_ms);
+            let (slot, mut draft) = state::get_ingame_draft().unwrap_or_else(|| {
+                let sl = active_player_slot();
+                let d = state::effective_preset(sl).unwrap_or_else(|| {
+                    BodyPreset::stock(
+                        format!("{} Custom", sl.display_name()),
+                        if sl.is_male() { BodyGender::Male } else { BodyGender::Female },
+                    )
+                });
+                (sl, d)
+            });
+            draft.details.facepaint_style = FacepaintStyle::Off;
+            draft.details.facepaint_color = FacepaintColor::Default;
+            draft.details.facepaint_finish = FacepaintFinish::Glossy;
+            draft.details.facepaint_opacity = 0.0;
+            state::set_ingame_draft(Some((slot, draft)));
+            if let Ok(mut s) = SESSION.lock() {
+                s.modified_face_sliders = true;
+                s.dirty_session = true;
+                s.pending_delete_face_slug = None;
+            }
+            queue_toast(
+                "VI Body Studio",
+                format!("Cleared all makeup for {}", slot.display_name()),
+            );
+            refresh_all_labels(now_ms);
+        }
         WardrobeRowKind::DeleteCustomPreset => {
             delete_selected_custom_preset(now_ms);
         }
@@ -3709,6 +3741,7 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
             | WardrobeRowKind::SaveCurrentFacePreset
             | WardrobeRowKind::RenameFacePreset
             | WardrobeRowKind::DeleteFacePreset
+            | WardrobeRowKind::ClearAllMakeup
             | WardrobeRowKind::DeleteCustomPreset
             | WardrobeRowKind::ResetAll
     ) {
@@ -3798,7 +3831,7 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
         }
         WardrobeRowKind::Groom(cat) => {
             hair_makeup::step(cat, dir, now_ms);
-            if cat == GroomCategory::SkinTone {
+            if is_face_groom_category(cat) {
                 if let Ok(mut s) = SESSION.lock() {
                     s.modified_face_sliders = true;
                     s.dirty_session = true;
@@ -4241,6 +4274,7 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
         | WardrobeRowKind::SaveCurrentFacePreset
         | WardrobeRowKind::RenameFacePreset
         | WardrobeRowKind::DeleteFacePreset
+        | WardrobeRowKind::ClearAllMakeup
         | WardrobeRowKind::DeleteCustomPreset
         | WardrobeRowKind::ResetAll => return,
     }
@@ -4260,6 +4294,22 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
     refresh_all_labels(now_ms);
 }
 
+fn is_face_groom_category(cat: GroomCategory) -> bool {
+    !matches!(
+        cat,
+        GroomCategory::ChestHair
+            | GroomCategory::LegHair
+            | GroomCategory::FullBodyHair
+            | GroomCategory::TattooLeftArm
+            | GroomCategory::TattooRightArm
+            | GroomCategory::TattooHands
+            | GroomCategory::TattooChest
+            | GroomCategory::TattooBack
+            | GroomCategory::TattooLeftLeg
+            | GroomCategory::TattooRightLeg
+    )
+}
+
 fn is_face_row(row: WardrobeRowKind) -> bool {
     matches!(
         row,
@@ -4268,6 +4318,7 @@ fn is_face_row(row: WardrobeRowKind) -> bool {
             | WardrobeRowKind::SaveCurrentFacePreset
             | WardrobeRowKind::RenameFacePreset
             | WardrobeRowKind::DeleteFacePreset
+            | WardrobeRowKind::ClearAllMakeup
             | WardrobeRowKind::HeadEthnicity
             | WardrobeRowKind::BodySkinShade
             | WardrobeRowKind::EyeColor
@@ -4291,7 +4342,7 @@ fn reset_single_row(idx: usize, now_ms: u64) {
     match row {
         WardrobeRowKind::Groom(cat) => {
             hair_makeup::reset_category(cat, now_ms);
-            if cat == GroomCategory::SkinTone {
+            if is_face_groom_category(cat) {
                 if let Ok(mut s) = SESSION.lock() {
                     s.modified_face_sliders = true;
                     s.dirty_session = true;
@@ -4689,6 +4740,7 @@ pub fn tick(now_ms: u64) {
             | WardrobeRowKind::SaveCurrentFacePreset
             | WardrobeRowKind::RenameFacePreset
             | WardrobeRowKind::DeleteFacePreset
+            | WardrobeRowKind::ClearAllMakeup
             | WardrobeRowKind::Groom(_)
             | WardrobeRowKind::HeadEthnicity
             | WardrobeRowKind::EyeColor
@@ -6032,6 +6084,7 @@ mod tests {
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::BodySkinShade)), "{name} missing BodySkinShade");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::SkinTone))), "{name} missing SkinTone");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::MakeupPreset))), "{name} missing MakeupPreset");
+            assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::ClearAllMakeup)), "{name} missing ClearAllMakeup");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::Eyeshadow))), "{name} missing Eyeshadow");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::Eyeliner))), "{name} missing Eyeliner");
             assert!(rows.iter().any(|r| matches!(r, WardrobeRowKind::Groom(GroomCategory::FaceMakeup))), "{name} missing FaceMakeup");
