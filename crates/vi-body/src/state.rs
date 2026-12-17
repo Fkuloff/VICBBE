@@ -1002,6 +1002,7 @@ pub fn pick_auto_distribute_slug(
 }
 
 /// Sets or clears the live OBody preview while browsing the native preset list window.
+#[allow(dead_code)]
 pub fn set_obody_preview(key: (usize, u32), slug: Option<&str>) {
     if let Some(m) = STATE.get() {
         let mut st = m.lock().unwrap_or_else(|e| e.into_inner());
@@ -1046,6 +1047,7 @@ pub fn set_npc_instance_override(key: (usize, u32), slug: Option<String>) {
     bump_generation();
 }
 
+#[allow(dead_code)]
 pub fn get_npc_instance_override(key: (usize, u32)) -> Option<NpcOverride> {
     STATE.get().and_then(|m| {
         let st = m.lock().unwrap_or_else(|e| e.into_inner());

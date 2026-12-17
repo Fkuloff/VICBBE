@@ -1,3 +1,18 @@
+## VICBBE v1.4.2 — VI OBody Overhaul & Make NPC Naked Toggle
+
+- **NEW — Native `Make NPC Naked` Toggle Inside VI OBody (`ON` / `OFF`):**
+  - Added a dedicated **`Make NPC Naked`** (or **`Make Naked`** when targeting yourself) toggle right below `Random Preset` in VI OBody.
+  - Snapshots the targeted ped's exact worn outfit, strips all 42 clothing/underwear/footwear/accessory slots atomically, and applies skin-tone-matched nude anatomy for **Lucia**, **Mandy**, **Vicki**, and all 4 ambient female skin-tone tiers (`613`-entry head hash lookup table with automatic main-thread nude pack preloading on `EveryFrameStream`).
+  - Added a per-NPC `APPLY_OUTFIT` re-dress guard (never blocking the local player's Wardrobe or Clothing Stores) so companion NPC Lucia stays naked instead of snapping her clothes back on every ~300 ms, and restores the exact saved pre-strip outfit when toggled back `OFF`.
+- **NEW — Inline `Save New Preset (Type Name)` Directly Inside VI OBody:**
+  - Added Wardrobe Body Studio's inline native preset naming directly inside OBody (full keyboard typing + controller character picker, blinking cursor, and input swallowing) so you can type a custom name and save any NPC's body preset on the spot.
+- **VI OBody Selection, Persistence & Coexistence Fixes:**
+  - Changed OBody browsing to **select-only**: hovering presets no longer mutates the NPC's body; clicking/pressing `A` / `Enter` applies and persists the preset to disk while keeping the OBody menu open.
+  - Fixed companion Lucia disappearing when closing OBody by never freezing story protagonists' `aiTaskTree` in `HELD_NPC_PED`.
+  - Moved all `vi_body` local `CTheText` and datamodel hashes to the disjoint `0xBEBE_9000..=0xBEBE_97FF` range, eliminating the hash collision that overwrote VISF Pester phone app names.
+
+---
+
 ## VICBBE v1.4.1 — Barber Shop & Non-Wardrobe Shop Fix
 
 - **Fixed Barber Shop Hairstyle Selection Equipping Body Studio Preset on Jason:**

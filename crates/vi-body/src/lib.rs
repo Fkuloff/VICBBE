@@ -13,9 +13,11 @@ mod body_details;
 mod bones;
 mod detour;
 mod face_lips;
+mod female_skin_table;
 mod hair_makeup;
 mod mod_settings;
 mod morphs;
+mod obody_naked;
 mod obody_target;
 mod obody_ui;
 mod rva;
@@ -45,6 +47,10 @@ struct AppliedPedState {
     first_seen_ms: u64,
     last_skintone_sync_ms: u64,
     last_bodyhair_sync_ms: u64,
+    hair_pending_stream: bool,
+    hair_last_check_ms: u64,
+    hair_outfit_sig: u64,
+    hair_retry_count: u8,
 }
 
 static INIT_ONCE: Once = Once::new();
@@ -218,6 +224,10 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                 first_seen_ms: now,
                 last_skintone_sync_ms: 0,
                 last_bodyhair_sync_ms: 0,
+                hair_pending_stream: false,
+                hair_last_check_ms: 0,
+                hair_outfit_sig: 0,
+                hair_retry_count: 0,
             });
             let mut next = prev_st;
 
@@ -316,6 +326,11 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                     )
                 };
 
+                if hair_changed {
+                    next.hair_retry_count = 0;
+                    next.hair_pending_stream = false;
+                }
+
                 let want_skintone = if eligible {
                     let st = hair_makeup::desired_skin_tone_piece(slot, &want_details);
                     hair_makeup::sync_user_skin_tone_for_slot(slot, st);
@@ -400,6 +415,43 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                         (false, false)
                     };
 
+                // Periodic live persistence & stream-retry check: if Wardrobe exit, an outfit
+                // change, or Naked toggle stripped our selected pubic/armpit hair (or an item def
+                // wasn't loaded on the first attempt), re-sync automatically without touching
+                // unrelated skin/head pieces.
+                let mut hair_drift_reapply = false;
+                let has_explicit_hair_style = !matches!(
+                    want_details.pubic_hair_style,
+                    body_core::PubicHairStyle::Default
+                ) || !matches!(
+                    want_details.armpit_hair_style,
+                    body_core::ArmpitHairStyle::Default
+                );
+                if !hair_changed && (next.hair_pending_stream || has_explicit_hair_style) {
+                    let check_interval = if next.hair_retry_count >= 3 { 1500 } else { 500 };
+                    if now.saturating_sub(next.hair_last_check_ms) >= check_interval {
+                        next.hair_last_check_ms = now;
+                        if let Some((needs_reapply, outfit_sig)) =
+                            wardrobe_naked::body_hair_drift_check(row.ped, slot, want_details)
+                        {
+                            if !needs_reapply {
+                                next.hair_pending_stream = false;
+                                next.hair_retry_count = 0;
+                                next.hair_outfit_sig = outfit_sig;
+                            } else {
+                                if outfit_sig != next.hair_outfit_sig {
+                                    next.hair_outfit_sig = outfit_sig;
+                                    next.hair_retry_count = 0;
+                                }
+                                let max_retries = if next.hair_pending_stream { 20 } else { 6 };
+                                if next.hair_retry_count < max_retries {
+                                    hair_drift_reapply = true;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 let allow_composer = in_wardrobe || ped_settled;
                 if allow_composer
                     && (tier_changed
@@ -407,7 +459,8 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                         || hair_changed
                         || bodyhair_persist
                         || app_changed
-                        || skintone_changed)
+                        || skintone_changed
+                        || hair_drift_reapply)
                 {
                     let need_skin_refresh = tier_changed || skin_changed;
                     match wardrobe_naked::sync_body_details_on_ped(
@@ -419,9 +472,9 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                         app_changed,
                         if skintone_changed { want_skintone } else { None },
                     ) {
-                        Ok(true) => {
+                        Ok(wardrobe_naked::BodyDetailsSync::Applied) => {
                             tracing::info!(
-                                "vi_body [composer]: slot={} ped={:#x} player={is_player} tier={}->{} skin_chg={skin_changed} hair_chg={} app_chg={app_changed} skintone_chg={skintone_changed} Ok",
+                                "vi_body [composer]: slot={} ped={:#x} player={is_player} tier={}->{} skin_chg={skin_changed} hair_chg={} hair_reapply={hair_drift_reapply} app_chg={app_changed} skintone_chg={skintone_changed} Ok",
                                 slot.display_name(),
                                 row.ped,
                                 next.tier,
@@ -438,13 +491,34 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                             if bodyhair_persist {
                                 next.last_bodyhair_sync_ms = now;
                             }
+                            next.hair_pending_stream = false;
+                            next.hair_last_check_ms = now;
+                            if hair_drift_reapply {
+                                next.hair_retry_count = next.hair_retry_count.saturating_add(1);
+                            } else {
+                                next.hair_retry_count = 0;
+                            }
                         }
-                        Ok(false) => {
+                        Ok(wardrobe_naked::BodyDetailsSync::UpToDate) => {
                             if !need_skin_refresh && !app_changed && !skintone_changed && !bodyhair_persist {
                                 next.details_bits = want_bits;
                                 next.facepaint_bits = want_fp_bits;
                                 next.appearance_bits = want_app_bits;
                             }
+                            next.hair_pending_stream = false;
+                            next.hair_last_check_ms = now;
+                            next.hair_retry_count = 0;
+                        }
+                        Ok(wardrobe_naked::BodyDetailsSync::PendingStream) => {
+                            if need_skin_refresh || app_changed {
+                                next.tier = want_tier;
+                            }
+                            next.details_bits = want_bits;
+                            next.facepaint_bits = want_fp_bits;
+                            next.appearance_bits = want_app_bits;
+                            next.hair_pending_stream = true;
+                            next.hair_last_check_ms = now;
+                            next.hair_retry_count = next.hair_retry_count.saturating_add(1);
                         }
                         Err(_) => {}
                     }
@@ -490,6 +564,7 @@ pub extern "C" fn bbc_mod_init(base: usize, tls_index: u32) {
         wardrobe_studio::install(base);
         wardrobe_naked::install_stream_hook(base);
         obody_target::install(base);
+        obody_naked::install(base);
         obody_ui::install(base);
         mod_settings::register_all();
 

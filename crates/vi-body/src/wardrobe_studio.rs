@@ -32,6 +32,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 use crate::body_details;
+use crate::bones;
 use crate::detour;
 use crate::face_lips;
 use crate::hair_makeup::{self, GroomCategory};
@@ -148,14 +149,16 @@ const HK_OPTION_RAW: u32 = joaat_raw(b"OptionButtonPressed");
 const HK_EXTRA_OPT_LO: u32 = joaat_lower(b"ExtraOptionButtonPressed");
 const HK_EXTRA_OPT_RAW: u32 = joaat_raw(b"ExtraOptionButtonPressed");
 
-// Disjoint custom label/node hash range inside `0xBEBE_6000..=0xBEBE_67FF`:
-// - `0xBEBE_6000`: Body Studio tab node; `0xBEBE_60A0..0xBEBE_60A1`: OUTFITS -> Naked
-// - `0xBEBE_6100..=0xBEBE_63FF`: VI OBody native `generic_dynamic_list` floating window
-// - `0xBEBE_6400..=0xBEBE_64FF`: Body Studio row ping-pong bank A (up to 256 rows)
-// - `0xBEBE_6500..=0xBEBE_65FF`: Body Studio row ping-pong bank B (up to 256 rows)
-const TXT_TAB_BODY: u32 = 0xBEBE_6000;
-const TXT_ROW_BASE_A: u32 = 0xBEBE_6400;
-const TXT_ROW_BASE_B: u32 = 0xBEBE_6500;
+// Disjoint custom label/node hash range inside `0xBEBE_9000..=0xBEBE_97FF`
+// (strictly disjoint from VISF Pester's `0xBEBE_6000..=0xBEBE_64FF`, custom-radio's `0xBEBE_7000..`,
+// and lucia_emotes' `0xBEBE_8000..`):
+// - `0xBEBE_9000`: Body Studio tab node; `0xBEBE_90A0..0xBEBE_90A1`: OUTFITS -> Naked
+// - `0xBEBE_9100..=0xBEBE_93FF`: VI OBody native `generic_dynamic_list` floating window
+// - `0xBEBE_9400..=0xBEBE_94FF`: Body Studio row ping-pong bank A (up to 256 rows)
+// - `0xBEBE_9500..=0xBEBE_95FF`: Body Studio row ping-pong bank B (up to 256 rows)
+const TXT_TAB_BODY: u32 = 0xBEBE_9000;
+const TXT_ROW_BASE_A: u32 = 0xBEBE_9400;
+const TXT_ROW_BASE_B: u32 = 0xBEBE_9500;
 
 #[repr(C)]
 struct CatalogNode {
@@ -544,7 +547,7 @@ const LABEL_TEXT_WORD_MASK: u64 = 1u64 << 10; // +0x28: Scaleform `shop_item.Lab
 const _: () = assert!(FEMALE_ROWS.len() <= MAX_ROWS);
 const _: () = assert!(MALE_ROWS.len() <= MAX_ROWS);
 const _: () = assert!(TXT_ROW_BASE_A + (MAX_ROWS as u32) <= TXT_ROW_BASE_B);
-const _: () = assert!(TXT_ROW_BASE_B + (MAX_ROWS as u32) <= 0xBEBE_67FF);
+const _: () = assert!(TXT_ROW_BASE_B + (MAX_ROWS as u32) <= 0xBEBE_97FF);
 
 static LAST_BODY_LIST_SEEN_MS: AtomicU64 = AtomicU64::new(0);
 static NAMING_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -585,11 +588,11 @@ struct LiveShopItem {
     list_index: u32,
 }
 
-// Dedicated 2048-slot local text buffer for `0xBEBE_6000..=0xBEBE_67FF` served directly via
+// Dedicated 2048-slot local text buffer for `0xBEBE_9000..=0xBEBE_97FF` served directly via
 // our own chained `RVA_TEXT_LOOKUP` (`0x0375_D280`) hook:
-// - `0xBEBE_6000..=0xBEBE_60FF`: Body Studio tab & Naked option
-// - `0xBEBE_6100..=0xBEBE_63FF`: VI OBody native `generic_dynamic_list` floating preset window
-// - `0xBEBE_6400..=0xBEBE_65FF`: Safehouse Wardrobe Body Studio rows (ping-pong banks A & B)
+// - `0xBEBE_9000..=0xBEBE_90FF`: Body Studio tab & Naked option
+// - `0xBEBE_9100..=0xBEBE_93FF`: VI OBody native `generic_dynamic_list` floating preset window
+// - `0xBEBE_9400..=0xBEBE_95FF`: Safehouse Wardrobe Body Studio rows (ping-pong banks A & B)
 // Completely avoids overflowing `bbc_mods.dll`'s 64-slot shared `DynRing`.
 const LOCAL_TEXT_SLOTS: usize = 2048;
 const LOCAL_TEXT_LEN: usize = 128;
@@ -4636,9 +4639,11 @@ fn leave_body_tab(reason: &str) {
     let should_commit = commit_body || commit_face;
     if reason.contains("exit") || reason.contains("closed") || reason.contains("non-wardrobe") {
         face_lips::clear_grills_preview_immediate();
+        bones::clear_armpit_preview_immediate();
         wardrobe_cam::reset_immediate();
     } else {
         face_lips::set_grills_preview(false, &[], now);
+        bones::set_armpit_preview(false, &[], now);
         let slot = SESSION
             .lock()
             .map(|s| s.active_slot)
@@ -4744,6 +4749,7 @@ pub fn tick(now_ms: u64) {
     if !in_wardrobe {
         cancel_naming_mode(now_ms);
         face_lips::clear_grills_preview_immediate();
+        bones::clear_armpit_preview_immediate();
         wardrobe_cam::reset_immediate();
         return;
     }
@@ -4774,6 +4780,7 @@ pub fn tick(now_ms: u64) {
                 IN_WARDROBE.store(false, Ordering::Release);
                 wardrobe_naked::on_wardrobe_exit(now_ms);
                 face_lips::clear_grills_preview_immediate();
+                bones::clear_armpit_preview_immediate();
                 wardrobe_cam::reset_immediate();
                 return;
             }
@@ -4809,6 +4816,7 @@ pub fn tick(now_ms: u64) {
         .unwrap_or_else(|_| active_player_slot());
     if !on_tab {
         face_lips::set_grills_preview(false, &[], now_ms);
+        bones::set_armpit_preview(false, &[], now_ms);
         wardrobe_cam::update(ZoomZone::Full, active_slot_for_cam, now_ms);
         return;
     }
@@ -4824,12 +4832,30 @@ pub fn tick(now_ms: u64) {
     } else {
         face_lips::set_grills_preview(false, &[], now_ms);
     }
+    // Smoothly raise both arms up & outward whenever browsing `Armpit Hair` / `Armpit Hair Color`
+    // so both Jason and Lucia/Mandy/Vicky clearly expose their armpits in the Armpits closeup!
+    if matches!(
+        focused_row,
+        Some(WardrobeRowKind::ArmpitHairStyle | WardrobeRowKind::ArmpitHairColor)
+    ) {
+        let skels: Vec<usize> = wardrobe_naked::target_peds_for_player()
+            .into_iter()
+            .filter_map(|(ped, _)| rva::entity_skeleton(ped))
+            .collect();
+        bones::set_armpit_preview(true, &skels, now_ms);
+    } else {
+        bones::set_armpit_preview(false, &[], now_ms);
+    }
     // Drive Rockstar's real native `camScriptDirector` zoom camera matching the focused row:
+    // - Armpit Hair / Color        -> Armpits upper-torso closeup (`22°` FOV + arms raised)
     // - Fingernails / Hand Tattoos -> Hands closeup (`20°` FOV)
     // - Toenails                   -> Feet closeup (`24°` FOV)
     // - Hair / Makeup / Lips / 3D Lip Shape / Brows / Brow Color / Lashes / Facial Hair / Piercings / Grills / Head Tattoos -> Face portrait closeup (`20°` FOV)
     // - Body Tattoos / Body Hair / Body sliders / Presets -> smooth native interp back to the Xbox title's live Wardrobe camera.
     let desired_zoom = match focused_row {
+        Some(WardrobeRowKind::ArmpitHairStyle | WardrobeRowKind::ArmpitHairColor) => {
+            ZoomZone::Armpits
+        }
         Some(WardrobeRowKind::Groom(GroomCategory::Fingernails | GroomCategory::TattooHands)) => {
             ZoomZone::Hands
         }
@@ -4977,8 +5003,8 @@ fn collect_worn_and_fallback_refs(
         return;
     }
     let node_hash = unsafe { rd::<u32>(node_ptr) }.unwrap_or(0);
-    // Never recurse into our own synthetic nodes (`0xBEBE_60xx`) or Mandy & Vicki's (`0xBEBE_3000`).
-    if (node_hash & 0xFFFF_F000) == 0xBEBE_6000 || node_hash == 0xBEBE_3000 {
+    // Never recurse into our own synthetic nodes (`0xBEBE_90xx`) or Mandy & Vicki's (`0xBEBE_3000`).
+    if (node_hash & 0xFFFF_F000) == 0xBEBE_9000 || node_hash == 0xBEBE_3000 {
         return;
     }
     let items_ptr = unsafe { rd::<usize>(node_ptr + 0x28) }.unwrap_or(0);

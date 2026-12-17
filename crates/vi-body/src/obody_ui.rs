@@ -7,10 +7,11 @@
 //!
 //! Pure-C++ `UIDataModel` root (`UiGenericDynamicListDataProvider`, `CS_JOAAT = 0xCE99_55A1`):
 //! - `_dynamicList` (`0xCD7E_2852`): `rage::fwuiDynamicList` populated with up to 96 `list_item_value` rows.
-//! - Scrolling / highlighting any CBBE preset row fires `EV_ITEM_FOCUSED` (`0x9847_50E7`) on channel
-//!   `GENERIC_DYNAMIC_LIST` (`0x2848_F83F`) -> immediately morphs the targeted NPC live in real time!
-//! - Selecting (`A` / `Enter` / `Click`) commits the preset and closes the blade cleanly.
-//! - Backing out (`B` / `Esc` / `Right-Click`) cleanly reverts the NPC to their exact pre-preview body.
+//! - Scrolling / hovering (`EV_ITEM_FOCUSED`) ONLY moves the highlight — it NEVER changes the ped's body.
+//! - Selecting (`A` / `Enter` / `Click`) a preset or `Vanilla Stock` applies & saves it immediately while
+//!   keeping OBody open (matching Wardrobe Body Studio) so you can try multiple presets or use
+//!   `Save New Preset (Type Name)`.
+//! - Backing out (`B` / `Esc` / `O`) closes the blade cleanly while keeping the selected body.
 
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
@@ -38,7 +39,7 @@ use crate::rva::{
     RVA_UI_DATAMODEL_MGR_PTR, RVA_UI_DATAMODEL_NOTIFY_PROP, RVA_UI_DATAMODEL_REGISTER_ROOT,
     SHOP_MENU_APP_HASH, base, is_valid_ptr, rd,
 };
-use crate::state::{self, NpcOverride};
+use crate::state;
 use crate::wardrobe_studio;
 
 // =================================================================================================
@@ -95,15 +96,16 @@ const HASH_ROW_FIELDS: [u32; MAX_OBODY_ROWS] = build_row_field_hashes();
 /// Unique `_uniqueId` range (`"OBD\0" | row_idx`) echoed back in `EV_ITEM_FOCUSED` / `HashParameter`.
 const OBODY_UID_BASE: u32 = 0x4F42_4400;
 
-/// Disjoint local text label hashes inside `wardrobe_studio`'s `0xBEBE_6000..=0xBEBE_63FF` table:
-/// - `0xBEBE_6100..0xBEBE_615F`: row label ping-pong A (96 slots)
-/// - `0xBEBE_6160..0xBEBE_61BF`: row label ping-pong B (96 slots)
-/// - `0xBEBE_61C0..0xBEBE_621F`: row value ping-pong A (96 slots)
-/// - `0xBEBE_6220..0xBEBE_627F`: row value ping-pong B (96 slots)
-const TXT_LBL_A: u32 = 0xBEBE_6100;
-const TXT_LBL_B: u32 = 0xBEBE_6160;
-const TXT_VAL_A: u32 = 0xBEBE_61C0;
-const TXT_VAL_B: u32 = 0xBEBE_6220;
+/// Disjoint local text label hashes inside `wardrobe_studio`'s `0xBEBE_9000..=0xBEBE_97FF` table
+/// (completely disjoint from VISF Pester's `0xBEBE_6000..=0xBEBE_64FF` phone app labels!):
+/// - `0xBEBE_9100..0xBEBE_915F`: row label ping-pong A (96 slots)
+/// - `0xBEBE_9160..0xBEBE_91BF`: row label ping-pong B (96 slots)
+/// - `0xBEBE_91C0..0xBEBE_921F`: row value ping-pong A (96 slots)
+/// - `0xBEBE_9220..0xBEBE_927F`: row value ping-pong B (96 slots)
+const TXT_LBL_A: u32 = 0xBEBE_9100;
+const TXT_LBL_B: u32 = 0xBEBE_9160;
+const TXT_VAL_A: u32 = 0xBEBE_91C0;
+const TXT_VAL_B: u32 = 0xBEBE_9220;
 
 // `GENERIC_DYNAMIC_LIST` (`0x2848_F83F`) event hashes (`data.rpf@0x11deb000` & `0x11ded000`)
 const EV_TYPE_ITEM_FOCUSED: u32 = 0x9847_50E7;
@@ -483,9 +485,9 @@ static OWN_ROOT_SP: SyncCell<SharedPtr16> = SyncCell::new(SharedPtr16 { ptr: 0, 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum RowKind {
     Header,
-    RandomPreset,
-    SaveForModel,
     SaveAsNewPreset,
+    RandomPreset,
+    ToggleNaked,
     SwitchTarget,
     VanillaStock,
     Preset { slug: String, name: String },
@@ -503,12 +505,10 @@ struct ObodySession {
     target: TargetedPed,
     /// Alternate target if both a stared NPC and female player are available (for `Switch Target`).
     alt_target: Option<TargetedPed>,
-    prev_override: Option<NpcOverride>,
-    prev_active_slug: String,
     rows: Vec<RowKind>,
     focused_row: usize,
-    /// Slug currently being previewed (empty string = Vanilla Stock).
-    preview_slug: String,
+    /// Currently active & saved preset slug on `target` (empty string = Vanilla Stock).
+    active_slug: String,
     opened_ms: u64,
     ping_pong: bool,
     rng_state: u64,
@@ -655,7 +655,15 @@ fn classify_gdl_event(ev: [u32; 6]) -> GdlAction {
         || matches!(ev_type, EV_SCREEN_HOTKEY | EV_HOTKEY_ACTION | EV_GENERIC_ACTION)
             && (is_select_param(p2) || is_select_param(p1) || row_idx_from_uid(p2).is_some())
     {
-        return GdlAction::SelectRow(row_idx_from_uid(p2).or_else(|| row_idx_from_uid(p1)));
+        let explicit = row_idx_from_uid(p2)
+            .or_else(|| row_idx_from_uid(p1))
+            .or_else(|| {
+                (ev_type == EV_TYPE_ITEM_SELECTED
+                    && p2 == EV_TYPE_ITEM_SELECTED
+                    && (p1 as usize) < MAX_OBODY_ROWS)
+                    .then_some(p1 as usize)
+            });
+        return GdlAction::SelectRow(explicit);
     }
 
     GdlAction::Ignore
@@ -1104,12 +1112,9 @@ fn build_rows_for_session_with_presets(
 ) -> Vec<RowKind> {
     let mut rows = Vec::with_capacity(MAX_OBODY_ROWS);
     rows.push(RowKind::Header);
-    // Keep action rows right under Header (ABOVE presets) so:
-    // 1. Opening OBody lands on `RandomPreset` instead of overwriting the NPC's current body on focus.
-    // 2. Saving a rolled random preset only moves 1 row down without hovering over other presets.
-    rows.push(RowKind::RandomPreset);
-    rows.push(RowKind::SaveForModel);
     rows.push(RowKind::SaveAsNewPreset);
+    rows.push(RowKind::RandomPreset);
+    rows.push(RowKind::ToggleNaked);
     if has_alt_target {
         rows.push(RowKind::SwitchTarget);
     }
@@ -1118,7 +1123,6 @@ fn build_rows_for_session_with_presets(
     for (slug, name) in presets.into_iter().take(max_presets) {
         rows.push(RowKind::Preset { slug, name });
     }
-    // Keep Vanilla Stock at the very bottom so scrolling between presets never accidentally resets.
     rows.push(RowKind::VanillaStock);
     rows
 }
@@ -1219,7 +1223,7 @@ fn sync_rows_to_datamodel(sess: &mut ObodySession, notify_existing: bool) {
     let val_base = if sess.ping_pong { TXT_VAL_B } else { TXT_VAL_A };
 
     let saved_slug = state::saved_slug_for_target(sess.target.story_slot, sess.target.model_key);
-    let cur_name = preset_display_name_for_slug(&sess.rows, &sess.preview_slug);
+    let cur_name = preset_display_name_for_slug(&sess.rows, &sess.active_slug);
     let naming_ui = if NAMING_ACTIVE.load(Ordering::Acquire) {
         current_obody_naming_display(crate::now_ms())
     } else {
@@ -1251,16 +1255,16 @@ fn sync_rows_to_datamodel(sess: &mut ObodySession, notify_existing: bool) {
                 true,
                 true,
             ),
-            RowKind::SaveForModel => {
-                let lbl = if let Some(slot) = sess.target.story_slot {
-                    format!("Save Preset For {}", slot.display_name())
+            RowKind::ToggleNaked => {
+                let lbl = if sess.target.is_player {
+                    "Make Naked".to_owned()
                 } else {
-                    "Save Preset For This NPC Model".to_owned()
+                    "Make NPC Naked".to_owned()
                 };
-                let tag = if saved_slug == sess.preview_slug && !sess.preview_slug.is_empty() {
-                    "SAVED".to_owned()
+                let tag = if crate::obody_naked::is_ped_naked(sess.target.ped, sess.target.handle) {
+                    "ON".to_owned()
                 } else {
-                    "SAVE".to_owned()
+                    "OFF".to_owned()
                 };
                 (lbl, tag, true, true, true)
             }
@@ -1286,7 +1290,7 @@ fn sync_rows_to_datamodel(sess: &mut ObodySession, notify_existing: bool) {
                 (format!("Switch Target → {alt_nm}"), "SWAP".to_owned(), true, true, true)
             }
             RowKind::VanillaStock => {
-                let tag = if sess.preview_slug.is_empty() {
+                let tag = if sess.active_slug.is_empty() {
                     "ACTIVE".to_owned()
                 } else {
                     "STOCK".to_owned()
@@ -1294,7 +1298,7 @@ fn sync_rows_to_datamodel(sess: &mut ObodySession, notify_existing: bool) {
                 ("Vanilla Stock (Reset)".to_owned(), tag, true, true, true)
             }
             RowKind::Preset { slug, name } => {
-                let tag = if slug == &sess.preview_slug {
+                let tag = if slug == &sess.active_slug {
                     "ACTIVE".to_owned()
                 } else if slug == &saved_slug {
                     "SAVED".to_owned()
@@ -1369,9 +1373,7 @@ fn open_window_for_target(now_ms: u64) {
         return;
     }
 
-    let key = (target.ped, target.handle);
-    let prev_override = state::get_npc_instance_override(key);
-    let prev_active_slug = state::active_slug_for_ped(
+    let active_slug = state::active_slug_for_ped(
         target.ped,
         target.handle,
         target.model_key,
@@ -1383,11 +1385,9 @@ fn open_window_for_target(now_ms: u64) {
     let mut sess = ObodySession {
         target: target.clone(),
         alt_target,
-        prev_override,
-        prev_active_slug: prev_active_slug.clone(),
         rows,
         focused_row: 1,
-        preview_slug: prev_active_slug,
+        active_slug,
         opened_ms: now_ms,
         ping_pong: false,
         rng_state: now_ms ^ (target.handle as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xA5A5_5A5A,
@@ -1404,6 +1404,9 @@ fn open_window_for_target(now_ms: u64) {
 
     LOG_EV_BUDGET.store(40, Ordering::Relaxed);
     PENDING_CLOSE_CHECK_MS.store(0, Ordering::Release);
+    IGNORE_GDL_UNTIL_MS.store(0, Ordering::Release);
+    clear_obody_naming_state();
+    state::clear_obody_preview();
     if let Ok(mut q) = PENDING_EVENTS.lock() {
         q.clear();
     }
@@ -1411,7 +1414,10 @@ fn open_window_for_target(now_ms: u64) {
         *guard = Some(sess);
     }
 
-    if cfg.hold_npc_still && !target.is_player {
+    // Only freeze wandering ambient NPCs (`story_slot.is_none()`); NEVER freeze story companion
+    // protagonists (Lucia/Mandy/Vicky), because starving their safehouse/companion `aiTaskTree`
+    // causes Rockstar's script to reset/despawn them the moment the freeze releases!
+    if cfg.hold_npc_still && !target.is_player && target.story_slot.is_none() {
         HELD_NPC_PED.store(target.ped, Ordering::Release);
     } else {
         HELD_NPC_PED.store(0, Ordering::Release);
@@ -1429,7 +1435,7 @@ fn open_window_for_target(now_ms: u64) {
     // `rc == 0` (launched) or `rc == 1` (queued onto UI thread). Anything else (e.g. `3` = failed) must roll back immediately!
     if rc > 1 {
         tracing::warn!("vi_body [obody]: launch_uiapp failed with rc={rc}; rolling back session");
-        close_window(false, false);
+        close_window(false);
     }
 }
 
@@ -1440,6 +1446,7 @@ fn open_window_for_target(now_ms: u64) {
 /// - All other NPCs -> `obody.json` (`npc_model_assignments`) + live `(ped, handle)` override.
 fn commit_target_preset(target: &TargetedPed, chosen: Option<String>) {
     let key = (target.ped, target.handle);
+    state::clear_obody_preview();
     state::save_preset_for_target(target.story_slot, target.model_key, chosen.clone());
     let story_uses_slot_tier = target.story_slot.is_some() && (target.is_player || state::apply_to_npcs());
     if story_uses_slot_tier {
@@ -1452,57 +1459,41 @@ fn commit_target_preset(target: &TargetedPed, chosen: Option<String>) {
     }
 }
 
-fn close_window(commit: bool, close_native_app: bool) {
+fn apply_and_save_selection(sess: &mut ObodySession, slug: Option<&str>) -> (&'static str, String) {
+    let chosen = slug.filter(|s| !s.is_empty()).map(str::to_owned);
+    sess.active_slug = chosen.clone().unwrap_or_default();
+    commit_target_preset(&sess.target, chosen.clone());
+    sync_rows_to_datamodel(sess, true);
+    let pname = preset_display_name_for_slug(&sess.rows, &sess.active_slug);
+    tracing::info!(
+        "vi_body [obody]: selected & saved {:?} onto {:?} (slot={:?}, model={:#018x})",
+        chosen.as_deref().unwrap_or("Vanilla Stock"),
+        sess.target.display_name,
+        sess.target.story_slot,
+        sess.target.model_key
+    );
+    (
+        "VI OBody Saved",
+        format!("Saved {pname} for {}.", sess.target.display_name),
+    )
+}
+
+fn close_window(close_native_app: bool) {
     clear_obody_naming_state();
     OPEN.store(false, Ordering::Release);
     HELD_NPC_PED.store(0, Ordering::Release);
     state::clear_obody_preview();
 
-    let mut toast_msg: Option<(&'static str, String)> = None;
-    let sess_opt = SESSION.lock().ok().and_then(|mut g| g.take());
-    if let Some(sess) = sess_opt {
-        let key = (sess.target.ped, sess.target.handle);
-        if commit {
-            let chosen = if sess.preview_slug.is_empty() {
-                None
+    if let Some(sess) = SESSION.lock().ok().and_then(|mut g| g.take()) {
+        tracing::info!(
+            "vi_body [obody]: closed cleanly for {:?} (active={:?})",
+            sess.target.display_name,
+            if sess.active_slug.is_empty() {
+                "Vanilla Stock"
             } else {
-                Some(sess.preview_slug.clone())
-            };
-            commit_target_preset(&sess.target, chosen.clone());
-            let pname = preset_display_name_for_slug(&sess.rows, &sess.preview_slug);
-            toast_msg = Some((
-                "VI OBody Saved",
-                format!("Saved {pname} for {}.", sess.target.display_name),
-            ));
-            tracing::info!(
-                "vi_body [obody]: committed & saved {:?} onto {:?} (slot={:?}, model={:#018x})",
-                chosen.as_deref().unwrap_or("Vanilla Stock"),
-                sess.target.display_name,
-                sess.target.story_slot,
-                sess.target.model_key
-            );
-        } else {
-            // Cancel / Back -> cleanly restore exact pre-preview state!
-            state::restore_npc_instance_override(key, sess.prev_override);
-            if rva::is_ped_handle_live(sess.target.ped, sess.target.handle) {
-                if sess.prev_active_slug.is_empty() {
-                    morphs::restore_vanilla_bodyshape(
-                        sess.target.ped,
-                        sess.target.is_male,
-                        sess.target.story_slot,
-                    );
-                }
+                sess.active_slug.as_str()
             }
-            tracing::info!(
-                "vi_body [obody]: cancelled -> restored {:?} to {:?}",
-                sess.target.display_name,
-                if sess.prev_active_slug.is_empty() {
-                    "Vanilla Stock"
-                } else {
-                    sess.prev_active_slug.as_str()
-                }
-            );
-        }
+        );
     }
 
     if close_native_app {
@@ -1522,26 +1513,6 @@ fn close_window(commit: bool, close_native_app: bool) {
             "vi_body [obody]: closing generic_dynamic_list (trans_ok={trans_ok}, force_ok={force_ok}, state_before={st_before:?})"
         );
     }
-
-    if let Some((title, body)) = toast_msg {
-        unsafe {
-            rva::post_feed_toast(title, &body, 2.5);
-        }
-    }
-}
-
-fn preview_slug_live(sess: &mut ObodySession, slug: Option<&str>) {
-    let key = (sess.target.ped, sess.target.handle);
-    sess.preview_slug = slug.unwrap_or("").to_owned();
-    state::set_obody_preview(key, slug);
-    if slug.is_none() && rva::is_ped_handle_live(sess.target.ped, sess.target.handle) {
-        morphs::restore_vanilla_bodyshape(
-            sess.target.ped,
-            sess.target.is_male,
-            sess.target.story_slot,
-        );
-    }
-    sync_rows_to_datamodel(sess, true);
 }
 
 fn next_random_preset_slug(sess: &mut ObodySession) -> Option<String> {
@@ -1564,7 +1535,7 @@ fn next_random_preset_slug(sess: &mut ObodySession) -> Option<String> {
     sess.rng_state = x;
     let pick_raw = (x.wrapping_mul(0x2545_F491_4F6C_DD1D) as usize) % slugs.len();
     // Avoid picking the exact same preset twice in a row when >= 2 presets exist.
-    let idx = if slugs.len() > 1 && slugs[pick_raw] == sess.preview_slug {
+    let idx = if slugs.len() > 1 && slugs[pick_raw] == sess.active_slug {
         (pick_raw + 1) % slugs.len()
     } else {
         pick_raw
@@ -1577,61 +1548,62 @@ fn handle_gdl_action(action: GdlAction, now_ms: u64) {
         GdlAction::Ignore => {}
         GdlAction::Back => {
             // `SCRN_Generic_Dynamic_List_Main` `back` hotkey emits `ScriptEventOp("Back")` with
-            // no FlowOp, so we cleanly trigger `TRANS_BACK` (`back -> exit`) on the UIApp!
-            close_window(false, true);
+            // no FlowOp, so we cleanly trigger `TRANS_BACK` (`back -> exit`) on the UIApp while
+            // keeping whichever preset the user selected/saved!
+            close_window(true);
         }
         GdlAction::FocusRow(idx) => {
+            // Hovering/scrolling ONLY tracks the focused row — it NEVER morphs the ped's body!
             if let Ok(mut guard) = SESSION.lock() {
                 if let Some(sess) = guard.as_mut() {
                     if idx < sess.rows.len() {
                         sess.focused_row = idx;
-                        match sess.rows[idx].clone() {
-                            RowKind::VanillaStock => preview_slug_live(sess, None),
-                            RowKind::Preset { slug, .. } => preview_slug_live(sess, Some(&slug)),
-                            _ => {}
-                        }
                     }
                 }
             }
         }
         GdlAction::SelectRow(explicit_idx) => {
-            enum PostSelect {
-                None,
-                CommitAndClose,
-                Toast(&'static str, String),
-            }
-            let mut post = PostSelect::None;
+            let mut toast: Option<(&'static str, String)> = None;
 
             if let Ok(mut guard) = SESSION.lock() {
                 if let Some(sess) = guard.as_mut() {
                     let idx = explicit_idx.unwrap_or(sess.focused_row);
+                    if idx < sess.rows.len() {
+                        sess.focused_row = idx;
+                    }
                     if let Some(row) = sess.rows.get(idx).cloned() {
                         match row {
                             RowKind::Header => {}
                             RowKind::RandomPreset => {
                                 if let Some(slug) = next_random_preset_slug(sess) {
-                                    preview_slug_live(sess, Some(&slug));
+                                    toast = Some(apply_and_save_selection(sess, Some(&slug)));
                                 }
                             }
-                            RowKind::SaveForModel => {
-                                let slug_opt = if sess.preview_slug.is_empty() {
-                                    None
-                                } else {
-                                    Some(sess.preview_slug.clone())
-                                };
-                                commit_target_preset(&sess.target, slug_opt);
-                                sess.prev_active_slug = sess.preview_slug.clone();
-                                sess.prev_override = state::get_npc_instance_override((
+                            RowKind::ToggleNaked => {
+                                match crate::obody_naked::toggle_naked_for_ped(
                                     sess.target.ped,
                                     sess.target.handle,
-                                ));
-                                let pname = preset_display_name_for_slug(&sess.rows, &sess.preview_slug);
-                                let tname = sess.target.display_name.clone();
-                                sync_rows_to_datamodel(sess, true);
-                                post = PostSelect::Toast(
-                                    "VI OBody Saved",
-                                    format!("Saved {pname} for {tname}."),
-                                );
+                                    sess.target.story_slot,
+                                    now_ms,
+                                ) {
+                                    Ok(true) => {
+                                        sync_rows_to_datamodel(sess, true);
+                                        toast = Some((
+                                            "VI OBody",
+                                            format!("Stripped {}.", sess.target.display_name),
+                                        ));
+                                    }
+                                    Ok(false) => {
+                                        sync_rows_to_datamodel(sess, true);
+                                        toast = Some((
+                                            "VI OBody",
+                                            format!("Restored clothes on {}.", sess.target.display_name),
+                                        ));
+                                    }
+                                    Err(e) => {
+                                        toast = Some(("VI OBody", format!("Naked toggle failed: {e}")));
+                                    }
+                                }
                             }
                             RowKind::SaveAsNewPreset => {
                                 drop(guard);
@@ -1640,25 +1612,9 @@ fn handle_gdl_action(action: GdlAction, now_ms: u64) {
                             }
                             RowKind::SwitchTarget => {
                                 if let Some(next_target) = sess.alt_target.take() {
-                                    // Revert current preview cleanly before switching target.
-                                    let old_key = (sess.target.ped, sess.target.handle);
-                                    state::clear_obody_preview();
-                                    state::restore_npc_instance_override(old_key, sess.prev_override.clone());
-                                    if sess.prev_active_slug.is_empty()
-                                        && rva::is_ped_handle_live(sess.target.ped, sess.target.handle)
-                                    {
-                                        morphs::restore_vanilla_bodyshape(
-                                            sess.target.ped,
-                                            sess.target.is_male,
-                                            sess.target.story_slot,
-                                        );
-                                    }
-
                                     let old_target = core::mem::replace(&mut sess.target, next_target);
                                     sess.alt_target = Some(old_target);
-                                    let new_key = (sess.target.ped, sess.target.handle);
-                                    sess.prev_override = state::get_npc_instance_override(new_key);
-                                    sess.prev_active_slug = state::active_slug_for_ped(
+                                    sess.active_slug = state::active_slug_for_ped(
                                         sess.target.ped,
                                         sess.target.handle,
                                         sess.target.model_key,
@@ -1666,10 +1622,12 @@ fn handle_gdl_action(action: GdlAction, now_ms: u64) {
                                         sess.target.is_player,
                                         sess.target.story_slot,
                                     );
-                                    sess.preview_slug = sess.prev_active_slug.clone();
                                     sess.opened_ms = now_ms;
                                     let cfg = state::obody_config();
-                                    if cfg.hold_npc_still && !sess.target.is_player {
+                                    if cfg.hold_npc_still
+                                        && !sess.target.is_player
+                                        && sess.target.story_slot.is_none()
+                                    {
                                         HELD_NPC_PED.store(sess.target.ped, Ordering::Release);
                                     } else {
                                         HELD_NPC_PED.store(0, Ordering::Release);
@@ -1678,39 +1636,35 @@ fn handle_gdl_action(action: GdlAction, now_ms: u64) {
                                 }
                             }
                             RowKind::VanillaStock => {
-                                preview_slug_live(sess, None);
-                                post = PostSelect::CommitAndClose;
+                                toast = Some(apply_and_save_selection(sess, None));
                             }
                             RowKind::Preset { slug, .. } => {
-                                preview_slug_live(sess, Some(&slug));
-                                post = PostSelect::CommitAndClose;
+                                toast = Some(apply_and_save_selection(sess, Some(&slug)));
                             }
                         }
                     }
                 }
             }
 
-            match post {
-                PostSelect::None => {}
-                PostSelect::CommitAndClose => close_window(true, true),
-                PostSelect::Toast(title, body) => unsafe {
+            if let Some((title, body)) = toast {
+                unsafe {
                     rva::post_feed_toast(title, &body, 2.5);
-                },
+                }
             }
         }
     }
 }
 
-/// Persists the currently active/previewed body under a brand-new user-typed preset name
+/// Persists the currently active/selected body under a brand-new user-typed preset name
 /// (`mods/body_studio/presets/<slug>.json`), assigns & saves it for the targeted character/NPC,
-/// and refreshes the live OBody preset list immediately.
+/// and refreshes the live OBody preset list immediately while keeping OBody open.
 fn confirm_save_as_new_preset(typed: &str) {
     let mut toast_msg: Option<(&'static str, String)> = None;
     let mut new_row_count: Option<usize> = None;
 
     if let Ok(mut guard) = SESSION.lock() {
         if let Some(sess) = guard.as_mut() {
-            let base_preset = if sess.preview_slug.is_empty() {
+            let base_preset = if sess.active_slug.is_empty() {
                 BodyPreset::stock(
                     "Custom Preset",
                     if sess.target.is_male {
@@ -1720,7 +1674,7 @@ fn confirm_save_as_new_preset(typed: &str) {
                     },
                 )
             } else {
-                state::load_preset_by_slug(&sess.preview_slug).unwrap_or_else(|| {
+                state::load_preset_by_slug(&sess.active_slug).unwrap_or_else(|| {
                     BodyPreset::stock(
                         "Custom Preset",
                         if sess.target.is_male {
@@ -1741,6 +1695,7 @@ fn confirm_save_as_new_preset(typed: &str) {
             ) {
                 Ok((new_slug, new_name)) => {
                     let key = (sess.target.ped, sess.target.handle);
+                    state::clear_obody_preview();
                     let story_uses_slot_tier =
                         sess.target.story_slot.is_some() && (sess.target.is_player || state::apply_to_npcs());
                     if story_uses_slot_tier {
@@ -1748,9 +1703,7 @@ fn confirm_save_as_new_preset(typed: &str) {
                     } else {
                         state::set_npc_instance_override(key, Some(new_slug.clone()));
                     }
-                    sess.preview_slug = new_slug.clone();
-                    sess.prev_active_slug = new_slug;
-                    sess.prev_override = state::get_npc_instance_override(key);
+                    sess.active_slug = new_slug;
                     sess.rows = build_rows_for_session(sess.alt_target.is_some());
                     sync_rows_to_datamodel(sess, true);
                     new_row_count = Some(sess.rows.len());
@@ -1982,6 +1935,9 @@ fn tick_obody_naming(now_ms: u64) -> bool {
 /// - Drains native `GENERIC_DYNAMIC_LIST` focus/select/back events on the script thread.
 /// - Monitors external close or target despawn/death so no NPC is ever left frozen.
 pub fn tick(now_ms: u64) {
+    // Tick OBody NPC naked streaming/restore retries and despawn cleanup.
+    crate::obody_naked::tick(now_ms);
+
     // 0. Inline native Preset Naming mode owns all keyboard & controller input until Save or Cancel.
     let naming_active = tick_obody_naming(now_ms);
 
@@ -2005,7 +1961,7 @@ pub fn tick(now_ms: u64) {
             (app_gone || ped_gone).then_some(ped_gone)
         });
         if let Some(close_app) = should_cleanup {
-            close_window(false, close_app);
+            close_window(close_app);
         }
     }
 
@@ -2031,7 +1987,7 @@ pub fn tick(now_ms: u64) {
     // 3. Poll customizable keyboard / controller keybind (paused while typing so 'O' doesn't close OBody!).
     if !NAMING_ACTIVE.load(Ordering::Acquire) && poll_trigger_pressed(now_ms) {
         if OPEN.load(Ordering::Acquire) {
-            close_window(false, true);
+            close_window(true);
         } else {
             open_window_for_target(now_ms);
         }
@@ -2111,6 +2067,10 @@ mod tests {
             GdlAction::SelectRow(None)
         );
         assert_eq!(
+            classify_gdl_event([EV_TYPE_ITEM_SELECTED, 4, EV_TYPE_ITEM_SELECTED, 0, 0, 0]),
+            GdlAction::SelectRow(Some(4))
+        );
+        assert_eq!(
             classify_gdl_event([EV_TYPE_ITEM_SELECTED, 0, OBODY_UID_BASE + 7, 0, 0, 0]),
             GdlAction::SelectRow(Some(7))
         );
@@ -2124,9 +2084,9 @@ mod tests {
         ];
         let rows = build_rows_for_session_with_presets(presets, true);
         assert_eq!(rows[0], RowKind::Header);
-        assert_eq!(rows[1], RowKind::RandomPreset);
-        assert_eq!(rows[2], RowKind::SaveForModel);
-        assert_eq!(rows[3], RowKind::SaveAsNewPreset);
+        assert_eq!(rows[1], RowKind::SaveAsNewPreset);
+        assert_eq!(rows[2], RowKind::RandomPreset);
+        assert_eq!(rows[3], RowKind::ToggleNaked);
         assert_eq!(rows[4], RowKind::SwitchTarget);
         assert!(matches!(rows[5], RowKind::Preset { ref slug, .. } if slug == "curvy"));
         assert!(matches!(rows[6], RowKind::Preset { ref slug, .. } if slug == "slim"));
