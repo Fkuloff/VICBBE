@@ -182,9 +182,16 @@ pub const ENTRY_RESOLVE_STRAND_HAIR: &[u8] = &[
 pub const RVA_VALIDATE_HAIR_COLOR: usize = 0x0087_4610;
 pub const RVA_VALIDATE_HAIR_MATMAP: usize = 0x0053_E4C0;
 
-/// Verified 1.0.2.1 ped variation composer (`0x142791FA0`, 19-byte RIP-free prologue) and sole
+/// Verified 1.0.2.1 ped variation composer (`0x142791FA0`, 19-byte RIP-free prologue), sole
 /// piece asset resolver (`0x142790680`, 14-byte RIP-free prologue, sole caller of `ResolveTex`
-/// `0x14257FF60`) for player-isolated `EyeColor` (`SLOT_EYES`) and `HeadEthnicity` (`SLOT_HEADS`).
+/// `0x14257FF60`), and sole variation-cache item-list hasher (`0x141C75040`, 15-byte RIP-free
+/// prologue, sole caller `0x14594DBFC` inside `FinalizeReq` `0x14594DBE0`) for player-isolated
+/// `EyeColor` (`SLOT_EYES`), `HeadEthnicity` (`SLOT_HEADS`), `BodySkinShade`, and hair color/style
+/// changes that do not alter worn item hashes.
+pub const RVA_HASH_VARIATION_ITEMS: usize = 0x01C7_5040;
+pub const ENTRY_HASH_VARIATION_ITEMS: &[u8] = &[
+    0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x30, 0x08, 0x00, 0x00, 0x89, 0xD6,
+];
 pub const RVA_COMPOSE_VARIATION: usize = 0x0279_1FA0;
 pub const ENTRY_COMPOSE_VARIATION: &[u8] = &[
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0x98,
@@ -197,8 +204,10 @@ pub const ENTRY_RESOLVE_PIECE_ASSETS: &[u8] = &[
 pub const RVA_ITEM_DEF_LOOKUP: usize = 0x0006_5FB0;
 
 /// Verified 1.0.2.1 per-component shader-group cloner (`0x144F96060`, 19-byte RIP-free prologue)
-/// and its allocator / clone-ctor / texture-residency helpers so `ped_standard_eye` receives an
-/// owned cloned `grmShaderGroup` when a custom `EyeColor` albedo is active on a tracked player ped.
+/// and its allocator / clone-ctor / texture-residency helpers. `ped_standard_eye` does not carry
+/// `0x99177AD3` and clones natively (`owned = 1`), so this hook keeps a defensive clone fallback
+/// and ensures `PrepareDrawComponents` (`0x1403AE7E0`) -> `BindCompTextures` (`0x140293C10`)
+/// always re-runs when a tracked player ped's eye texture changes.
 pub const RVA_MAYBE_CLONE_SG: usize = 0x04F9_6060;
 pub const ENTRY_MAYBE_CLONE_SG: &[u8] = &[
     0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x58,
@@ -207,7 +216,6 @@ pub const ENTRY_MAYBE_CLONE_SG: &[u8] = &[
 pub const RVA_ENGINE_ALLOC: usize = 0x04F9_7130;
 pub const RVA_CLONE_SHADER_GROUP: usize = 0x04F9_6310;
 pub const RVA_IS_TEX_RESIDENT: usize = 0x04DA_14A0;
-pub const RVA_BIND_SG_TEX_PARAM: usize = 0x0516_0E40;
 
 /// Verified 1.0.2.1 per-component strand-hair 256-bit region cut-mask builder (`0x145567FB0`,
 /// sole caller `0x1403B13E7` right before `SubmitPedStrandHair` `0x142BD4010`; 17-byte RIP-free

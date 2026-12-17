@@ -270,15 +270,23 @@ static ORIG_COMPOSE_VARIATION: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RESOLVE_PIECE_ASSETS: AtomicUsize = AtomicUsize::new(0);
 static ORIG_MAYBE_CLONE_SG: AtomicUsize = AtomicUsize::new(0);
 static ORIG_GET_HAIR_CUT_MASK: AtomicUsize = AtomicUsize::new(0);
+static ORIG_HASH_VARIATION_ITEMS: AtomicUsize = AtomicUsize::new(0);
 
 /// Lock-free table of active tracked `(CharacterSlot, CPedDrawHandler*)` pairs for live story peds.
 /// Packed as `((slot_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
 /// Updated on the script thread in `lib.rs` and read lock-free inside `hook_maybe_clone_sg`.
 static EYE_TRACKED_HANDLERS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
-/// Tracks the `(draw_handler, eye_comp_idx)` slot where `hook_maybe_clone_sg` set `skip_bind_flag = 1`
-/// so stale flags are cleared back to `0` if `comp_idx` shifts or `EyeColor` returns to `Default`.
-/// Packed as `((comp_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
-static EYE_SKIP_BIND_SLOTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+/// Lock-free ring mapping salted variation cache `items_hash` (`out_key[1]` / `[compose_var+0x104]`)
+/// to the exact `pack_appearance_u32()` active when that cache key was computed, preventing rapid
+/// Body Studio stepping from poisoning an in-flight async `ComposeVariation` cache entry.
+/// Packed as `((items_hash as u64) << 32) | (app_bits as u64)`; `0` = empty.
+static VAR_KEY_APP_RING: [AtomicU64; 32] = [const { AtomicU64::new(0) }; 32];
+static VAR_KEY_APP_CURSOR: AtomicU32 = AtomicU32::new(0);
+/// Per-slot last logged `(salt, eye_alb)` markers so every live EyeColor / appearance change logs
+/// once without being silenced by a boot-exhausted global budget.
+static LAST_VAR_CACHE_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
+static LAST_EYE_APP_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
+static LAST_EYE_SG_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
 /// Lock-free table of active tracked `(CharacterSlot, var_comp_data*)` (`[CPedDrawHandler + 0x150]`)
 /// pairs for live story peds, read lock-free inside `hook_get_hair_cut_mask` (`0x145567FB0`).
 static HAIR_TRACKED_COMP_DATA: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
@@ -328,7 +336,6 @@ static LOG_PUBIC_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_ARMPIT_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_BROWS_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_APPEARANCE_BUDGET: AtomicU32 = AtomicU32::new(48);
-static LOG_EYE_SG_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_HAIR_CUT_MASK_BUDGET: AtomicU32 = AtomicU32::new(16);
 
 thread_local! {
@@ -348,6 +355,9 @@ thread_local! {
     /// Active `CharacterSlot` index (`0..=3`, or `u8::MAX` if untracked / ambient NPC) while
     /// inside `ComposeVariation` (`0x142791FA0`) -> `ResolvePieceAssets` (`0x142790680`).
     static CURRENT_RESOLVE_SLOT: Cell<u8> = const { Cell::new(u8::MAX) };
+    /// Exact `pack_appearance_u32()` captured for the variation cache key `[compose_var + 0x104]`,
+    /// or `u32::MAX` to read live `DESIRED_APPEARANCE[slot]`.
+    static CURRENT_RESOLVE_APP_OVERRIDE: Cell<u32> = const { Cell::new(u32::MAX) };
 }
 
 #[repr(C)]
@@ -606,39 +616,61 @@ fn lookup_hair_tracked_slot(var_comp_data: usize) -> Option<CharacterSlot> {
     None
 }
 
-fn take_eye_skip_bind_comp(draw_handler: usize) -> Option<u32> {
-    let dh_masked = (draw_handler as u64) & 0x00FF_FFFF_FFFF_FFFF;
-    for atom in &EYE_SKIP_BIND_SLOTS {
-        let v = atom.load(Ordering::Acquire);
-        if v != 0 && (v & 0x00FF_FFFF_FFFF_FFFF) == dh_masked {
-            if atom.compare_exchange(v, 0, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
-                return Some(((v >> 56) as u32).saturating_sub(1));
-            }
-        }
+/// Deterministic bijective mix folding a non-zero `(appearance_sig, body_hair_sig)` salt into
+/// `HashVariationItems` (`0x141C75040`) `out_key[1]` (`items_hash`). Guarantees:
+/// - `salt == 0` returns `orig_h` unchanged (100% vanilla cache key).
+/// - `salt != 0` always produces a non-zero hash distinct from `orig_h`, busting the global
+///   composed variation cache (`0x140B46A10` / `0x147895A28`) on `EyeColor` / `BodySkinShade` /
+///   hair color changes while remaining deterministic so cycling back hits the existing entry.
+#[inline]
+fn mix_variation_hash(orig_h: u32, salt: u64) -> u32 {
+    if salt == 0 {
+        return orig_h;
     }
-    None
+    let lo = salt as u32;
+    let hi = (salt >> 32) as u32;
+    let mix = (lo ^ hi.wrapping_mul(0x9E37_79B9)).wrapping_mul(0x85EB_CA6B);
+    let mut h = orig_h ^ mix ^ (mix >> 16);
+    h = h.wrapping_mul(0xC2B2_AE35);
+    h ^= h >> 16;
+    if h == orig_h {
+        h ^= 0x5A5A_A5A5;
+    }
+    if h == 0 {
+        h = 1;
+    }
+    h
 }
 
-fn record_eye_skip_bind_comp(draw_handler: usize, comp_idx: u32) -> Option<u32> {
-    if comp_idx >= 255 {
+fn record_var_key_app(slot: CharacterSlot, items_hash: u32, app_bits: u32) {
+    if items_hash == 0 {
+        return;
+    }
+    let tag = ((slot_idx(slot) as u32) & 0x3) << 30;
+    let payload = tag | (app_bits & 0x3FFF_FFFF);
+    let packed = ((items_hash as u64) << 32) | (payload as u64);
+    for atom in &VAR_KEY_APP_RING {
+        let v = atom.load(Ordering::Acquire);
+        if (v >> 32) as u32 == items_hash && ((v as u32) >> 30) == (slot_idx(slot) as u32 & 0x3) {
+            atom.store(packed, Ordering::Release);
+            return;
+        }
+    }
+    let idx = (VAR_KEY_APP_CURSOR.fetch_add(1, Ordering::Relaxed) as usize) % VAR_KEY_APP_RING.len();
+    VAR_KEY_APP_RING[idx].store(packed, Ordering::Release);
+}
+
+fn lookup_var_key_app(slot: CharacterSlot, items_hash: u32) -> Option<u32> {
+    if items_hash == 0 {
         return None;
     }
-    let dh_masked = (draw_handler as u64) & 0x00FF_FFFF_FFFF_FFFF;
-    let packed = (((comp_idx as u64) + 1) << 56) | dh_masked;
-    for atom in &EYE_SKIP_BIND_SLOTS {
+    let want_tag = (slot_idx(slot) as u32) & 0x3;
+    for atom in &VAR_KEY_APP_RING {
         let v = atom.load(Ordering::Acquire);
-        if v != 0 && (v & 0x00FF_FFFF_FFFF_FFFF) == dh_masked {
-            let prev = ((v >> 56) as u32).saturating_sub(1);
-            atom.store(packed, Ordering::Release);
-            return if prev != comp_idx { Some(prev) } else { None };
+        if v != 0 && (v >> 32) as u32 == items_hash && ((v as u32) >> 30) == want_tag {
+            return Some((v as u32) & 0x3FFF_FFFF);
         }
     }
-    for atom in &EYE_SKIP_BIND_SLOTS {
-        if atom.compare_exchange(0, packed, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
-            return None;
-        }
-    }
-    EYE_SKIP_BIND_SLOTS[0].store(packed, Ordering::Release);
     None
 }
 
@@ -3390,24 +3422,117 @@ fn item_slot_of(item_hash: u32) -> Option<u32> {
     unsafe { rd::<u32>(def + 0x18) }
 }
 
+/// Identifies `CharacterSlot` from the `(item_hash: u32, variant: u32)` array passed to
+/// `HashVariationItems` (`0x141C75040`, sole caller `0x14594DBFC` in `FinalizeReq` `0x14594DBE0`).
+fn identify_slot_from_req_items(item_count: u32, items: *const [u32; 2]) -> Option<CharacterSlot> {
+    if item_count == 0 || !is_valid_ptr(items as usize) {
+        return None;
+    }
+    let n = (item_count as usize).min(400);
+    let mut fallback: Option<CharacterSlot> = None;
+    for i in 0..n {
+        let Some(item_hash) = (unsafe { rd::<u32>(items as usize + i * 8) }) else {
+            break;
+        };
+        if let Some((slot, _)) = classify_body_item(item_hash) {
+            if matches!(slot, CharacterSlot::Mandy | CharacterSlot::Vicky) {
+                return Some(slot);
+            }
+            fallback = Some(slot);
+        }
+    }
+    fallback
+}
+
+// --- Hook 19: HashVariationItems (`0x01C7_5040`) ---
+// Sole caller `0x14594DBFC` inside `FinalizeReq` (`0x14594DBE0` <- `RVA_REQ_SUBMIT` `0x1427993D0`).
+// Computes `[out_key+0x00] = outfit_id`, `[out_key+0x04] = items_hash` (Jenkins OAA of sorted
+// worn items), `[out_key+0x08] = 0xFF030403`, which `0x140B46A10` probes in the global variation
+// cache (`0x147895A28`). Because `EyeColor`, `BodySkinShade`, and strand-hair color swaps do not
+// change any worn item hash, the vanilla hash hits the stale cached `CPedVariationEntry*` and
+// skips `ComposeVariation` (`0x142791FA0`) entirely. Salting `out_key[1]` deterministically with
+// `(appearance_sig, body_hair_sig)` for tracked story characters makes every option cache-coherent
+// while leaving ambient NPCs and all-default player states 100% untouched.
+unsafe extern "win64" fn hook_hash_variation_items(
+    out_key: *mut [u32; 3],
+    outfit_id: u32,
+    item_count: u32,
+    items: *const [u32; 2],
+) -> *mut [u32; 3] {
+    let orig_addr = ORIG_HASH_VARIATION_ITEMS.load(Ordering::Acquire);
+    if orig_addr == 0 {
+        return out_key;
+    }
+    let orig: unsafe extern "win64" fn(
+        *mut [u32; 3],
+        u32,
+        u32,
+        *const [u32; 2],
+    ) -> *mut [u32; 3] = unsafe { std::mem::transmute(orig_addr) };
+    let ret = unsafe { orig(out_key, outfit_id, item_count, items) };
+
+    if out_key.is_null() {
+        return ret;
+    }
+    let Some(slot) = identify_slot_from_req_items(item_count, items) else {
+        return ret;
+    };
+    let details = desired_details(slot);
+    let app_sig = details.appearance_sig();
+    let hair_sig = details.body_hair_sig();
+    let salt: u64 = (app_sig as u64) | ((hair_sig as u64) << 24);
+    let orig_h = unsafe { std::ptr::read_unaligned((out_key as usize + 4) as *const u32) };
+    let final_h = mix_variation_hash(orig_h, salt);
+    if final_h != orig_h {
+        unsafe { std::ptr::write_unaligned((out_key as usize + 4) as *mut u32, final_h) };
+    }
+    record_var_key_app(slot, final_h, details.pack_appearance_u32());
+
+    let si = slot_idx(slot);
+    let prev = LAST_VAR_CACHE_LOG[si].swap(salt, Ordering::Relaxed);
+    if prev != salt {
+        tracing::info!(
+            "vi_body [var_cache]: slot={} outfit={outfit_id:#010x} eye={} eth={} shade={} salt={salt:#x} hash={orig_h:#010x}->{final_h:#010x}",
+            slot.display_name(),
+            details.eye_color.label(),
+            details.head_ethnicity.label(),
+            details.body_skin_shade.label(),
+        );
+    }
+    ret
+}
+
 // --- Hook 15: ComposeVariation (`0x0279_1FA0`) ---
-// Captures the active player `CharacterSlot` on thread-local before `ResolvePieceAssets` runs
-// so ambient NPCs sharing generic eye/head item hashes are never affected.
+// Captures the active player `CharacterSlot` and exact `appearance_bits` bound to `[compose_var+0x104]`
+// (`items_hash`, copied by `0x142776400` right before `ComposeVariation`) on thread-local before
+// `ResolvePieceAssets` runs so ambient NPCs are never affected and rapid stepping never poisons a
+// cached variation entry with a newer eye/skin choice.
 unsafe extern "win64" fn hook_compose_variation(compose_var: usize) {
     let orig_addr = ORIG_COMPOSE_VARIATION.load(Ordering::Acquire);
     if orig_addr == 0 {
         return;
     }
     let orig: unsafe extern "win64" fn(usize) = unsafe { std::mem::transmute(orig_addr) };
-    let slot_byte = identify_slot_from_compose_var(compose_var)
-        .map(|s| slot_idx(s) as u8)
-        .unwrap_or(u8::MAX);
+    let identified_slot = identify_slot_from_compose_var(compose_var);
+    let slot_byte = identified_slot.map(|s| slot_idx(s) as u8).unwrap_or(u8::MAX);
+    let app_override = if let Some(slot) = identified_slot.filter(|_| is_valid_ptr(compose_var)) {
+        let var_hash = unsafe { rd::<u32>(compose_var + 0x104) }.unwrap_or(0);
+        lookup_var_key_app(slot, var_hash).unwrap_or(u32::MAX)
+    } else {
+        u32::MAX
+    };
     let prev = CURRENT_RESOLVE_SLOT.with(|c| {
         let p = c.get();
         c.set(slot_byte);
         p
     });
+    let prev_app = CURRENT_RESOLVE_APP_OVERRIDE.with(|c| {
+        let p = c.get();
+        c.set(app_override);
+        p
+    });
     unsafe { orig(compose_var) };
+    CURRENT_RESOLVE_APP_OVERRIDE.with(|c| c.set(prev_app));
     CURRENT_RESOLVE_SLOT.with(|c| c.set(prev));
 }
 
@@ -3433,7 +3558,17 @@ unsafe extern "win64" fn hook_resolve_piece_assets(
     let Some(slot) = slot_from_idx(cur_idx) else {
         return unsafe { orig(piece_desc, out_resolved, out_flex, tbl_idx, bodytype_tag) };
     };
-    let details = desired_details(slot);
+    let app_override = CURRENT_RESOLVE_APP_OVERRIDE.with(|c| c.get());
+    let details = if app_override != u32::MAX {
+        let si = slot_idx(slot);
+        BodyDetails::unpack_all(
+            DESIRED_PACKED[si].load(Ordering::Acquire),
+            DESIRED_FACEPAINT[si].load(Ordering::Acquire),
+            app_override,
+        )
+    } else {
+        desired_details(slot)
+    };
     if matches!(details.eye_color, EyeColor::Default)
         && matches!(details.head_ethnicity, HeadEthnicity::Default)
         && details.effective_body_skin_shade().is_none()
@@ -3465,9 +3600,12 @@ unsafe extern "win64" fn hook_resolve_piece_assets(
             let ok = unsafe { orig(piece_desc, out_resolved, out_flex, tbl_idx, bodytype_tag) };
             unsafe { std::ptr::write_unaligned(alb_ptr, orig_alb) };
             if ok != 0 {
-                if LOG_APPEARANCE_BUDGET
-                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
-                    .is_ok()
+                let si = slot_idx(slot);
+                let changed = LAST_EYE_APP_LOG[si].swap(new_alb, Ordering::Relaxed) != new_alb;
+                if changed
+                    || LOG_APPEARANCE_BUDGET
+                        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+                        .is_ok()
                 {
                     let out_alb = unsafe { rd::<usize>(out_resolved + 0x10) }.unwrap_or(0);
                     tracing::info!(
@@ -3630,15 +3768,15 @@ struct SGClonePair {
 }
 
 // --- Hook 17: MaybeCloneSGForComponent (`0x04F9_6060`) ---
-// `ped_standard_eye` has shader param `0x99177AD3`, causing `MaybeCloneSGForComponent` to return
-// `(NULL, 0)` so `PrepareDrawComponents` (`0x1403AE7E0`) skips `BindCompTextures` (`0x140293C10`)
-// and draws with the shared immutable eye shader group (stock embedded iris texture).
-// When a tracked player/wardrobe-clone ped has a custom `EyeColor` active AND this component's
-// resolved albedo hash (`[[[draw_handler + 0x150] + 0x20] + comp_idx * 0x110 + 0x60]`) matches
-// `details.eye_color.albedo_hash()` with a resident streamed texture entry (`bit 63 == 1`), we
-// clone `drawable_sg` with `owned = 1` (freed natively by `0x1400F9E50`), clear `skip_bind_flag`
-// (`[comp_tex_data + comp_idx*4 + 0x128]`), and clear `[draw_handler + 0x8E0] &= !1` so
-// `PrepareDrawComponents` binds our custom iris texture onto `diffusetex` (`0xC8E8C282`).
+// Verified against `shaders.rpf` and `0x144F96060`/`0x140293C10`: `ped_standard_eye` does NOT
+// carry `0x99177AD3`, so `orig` ALREADY clones the eye `grmShaderGroup` with `owned = 1`, and
+// `PrepareDrawComponents` (`0x1403AE7E0`) -> `BindCompTextures` (`0x140293C10`) natively binds
+// `diffusetex` (`0xC8E8C282`), `bumptex` (`0xD7C38241`), and `spectex` (`0xC1C01CC4`).
+// Note: `[comp_tex_data + comp_idx*4 + 0x128]` is the material-override SG hash key (NOT a skip
+// flag for eye color) — writing `1` to it blocks `BindCompTextures` from binding eye textures.
+// Here we ONLY keep a defensive clone fallback (if `orig` ever returns NULL/shared on any LOD),
+// clear `[draw_handler + 0x8E0] &= !1` so `PrepareDrawComponents` -> `BindCompTextures` always
+// re-runs when the tracked player ped's eye texture changes, and log per-change diagnostics.
 unsafe extern "win64" fn hook_maybe_clone_sg(
     draw_handler: usize,
     out_pair: *mut SGClonePair,
@@ -3657,33 +3795,12 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
     let Some(slot) = lookup_eye_tracked_slot(draw_handler) else {
         return ret;
     };
-    let details = desired_details(slot);
-    let want_alb = details.eye_color.albedo_hash();
     if out_pair.is_null() || !is_valid_ptr(drawable) || !is_valid_ptr(comp_tex_data) {
         return ret;
     }
+    let details = desired_details(slot);
+    let want_alb = details.eye_color.albedo_hash();
 
-    // If EyeColor returned to Default, clear any previously set `skip_bind_flag` (`0x14557A650`
-    // never resets `[comp_tex_data + comp_idx*4 + 0x128]` back to 0 on its own).
-    if want_alb == 0 {
-        if let Some(prev_comp) = take_eye_skip_bind_comp(draw_handler) {
-            if let Some(var_comp_data) = unsafe { rd::<usize>(draw_handler + rva::DRAW_HANDLER_VAR_COMP_OFF) } {
-                if is_valid_ptr(var_comp_data) {
-                    let comp_count = unsafe { rd::<u32>(var_comp_data + 0x1C) }.unwrap_or(0).min(64);
-                    if prev_comp < comp_count {
-                        unsafe {
-                            let skip_ptr = (comp_tex_data + (prev_comp as usize) * 4 + 0x128) as *mut u32;
-                            std::ptr::write_unaligned(skip_ptr, 0);
-                        }
-                    }
-                }
-            }
-        }
-        return ret;
-    }
-
-    // Verify this exact `comp_idx` is the eye component carrying our substituted albedo hash
-    // (`0x1452D1B0B..0x1452D1B20`).
     let Some(var_comp_data) = (unsafe { rd::<usize>(draw_handler + rva::DRAW_HANDLER_VAR_COMP_OFF) }) else {
         return ret;
     };
@@ -3709,44 +3826,12 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
     let Some(alb_hash) = (unsafe { rd::<u64>(alb_hash_ptr) }) else {
         return ret;
     };
-    if alb_hash != want_alb {
-        return ret;
-    }
-
-    // Verify `SyncCompTextures` (`0x1435B5170`) populated a streamed (`bit 63 == 1`) resident
-    // albedo entry at `[comp_tex_data + 0x10][comp_idx * 0x80]` (never bind fallback white).
-    let Some(tex_arr) = (unsafe { rd::<usize>(comp_tex_data + 0x10) }) else {
-        return ret;
-    };
-    if !is_valid_ptr(tex_arr) {
-        return ret;
-    }
-    let Some(tex_entry) = (unsafe { rd::<u64>(tex_arr + (comp_idx as usize) * 0x80) }) else {
-        return ret;
-    };
-    let b = base();
-    if b == 0 {
-        return ret;
-    }
-    let is_streamed = (tex_entry >> 63) != 0;
-    let is_tex_resident: unsafe extern "win64" fn(u64) -> usize =
-        unsafe { std::mem::transmute(b + rva::RVA_IS_TEX_RESIDENT) };
-    let resident_ptr = if is_streamed {
-        unsafe { is_tex_resident(tex_entry) }
+    let is_eye_comp = if want_alb != 0 {
+        alb_hash == want_alb
     } else {
-        0
+        alb_hash != 0 && EyeColor::ALL.iter().any(|e| e.albedo_hash() == alb_hash)
     };
-    if resident_ptr == 0 {
-        if LOG_EYE_SG_BUDGET
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
-            .is_ok()
-        {
-            tracing::info!(
-                "vi_body [eye_sg]: slot={} comp={comp_idx} eye={} alb={want_alb:#018x} waiting (streamed={is_streamed}, tex_entry={tex_entry:#018x})",
-                slot.display_name(),
-                details.eye_color.label(),
-            );
-        }
+    if !is_eye_comp {
         return ret;
     }
 
@@ -3754,52 +3839,34 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
     let cur_owned = unsafe { (*out_pair).owned };
     let mut final_sg = cur_sg;
     let mut cloned_now = false;
-    // Clone if engine returned NULL OR returned a shared (`owned == 0`) shader group so we never
-    // mutate a shared cached shader group belonging to another ped.
-    if cur_sg == 0 || cur_owned == 0 {
-        let Some(drawable_sg) = (unsafe { rd::<usize>(drawable + 0x10) }) else {
-            return ret;
-        };
-        if !is_valid_ptr(drawable_sg) {
-            return ret;
-        }
-        let engine_alloc: unsafe extern "win64" fn(u32) -> usize =
-            unsafe { std::mem::transmute(b + rva::RVA_ENGINE_ALLOC) };
-        let clone_sg: unsafe extern "win64" fn(usize, usize) =
-            unsafe { std::mem::transmute(b + rva::RVA_CLONE_SHADER_GROUP) };
-        let new_sg = unsafe { engine_alloc(0x38) };
-        if !is_valid_ptr(new_sg) {
-            return ret;
-        }
-        unsafe {
-            clone_sg(new_sg, drawable_sg);
-            (*out_pair).sg = new_sg;
-            (*out_pair).owned = 1;
-        }
-        final_sg = new_sg;
-        cloned_now = true;
+    let b = base();
+    if b == 0 {
+        return ret;
     }
 
-    // Bind ONLY `diffusetex` (`0xC8E8_C282`) onto our owned cloned `grmShaderGroup` via the
-    // engine's own `0x145160E40(tex_entry, sg, param_hash)` so all other embedded `ped_standard_eye`
-    // cornea/normal/specular textures stay 100% intact. Then set `skip_bind_flag` (`0x140293C46`)
-    // so `BindCompTextures` (`0x140293C10`) never clobbers `bumptex`/`spectex` with fallback white,
-    // and clear `[draw_handler + 0x8E0] &= !1` so `PrepareDrawComponents` rebuilds GPU bindings.
-    const PARAM_DIFFUSETEX: u32 = 0xC8E8_C282;
-    let bind_sg_tex: unsafe extern "win64" fn(u64, usize, u32) =
-        unsafe { std::mem::transmute(b + rva::RVA_BIND_SG_TEX_PARAM) };
-    if let Some(prev_comp) = record_eye_skip_bind_comp(draw_handler, comp_idx) {
-        if prev_comp < comp_count.min(64) {
-            unsafe {
-                let prev_ptr = (comp_tex_data + (prev_comp as usize) * 4 + 0x128) as *mut u32;
-                std::ptr::write_unaligned(prev_ptr, 0);
+    if want_alb != 0 && (cur_sg == 0 || cur_owned == 0) {
+        if let Some(drawable_sg) = (unsafe { rd::<usize>(drawable + 0x10) }).filter(|&p| is_valid_ptr(p)) {
+            let engine_alloc: unsafe extern "win64" fn(u32) -> usize =
+                unsafe { std::mem::transmute(b + rva::RVA_ENGINE_ALLOC) };
+            let clone_sg: unsafe extern "win64" fn(usize, usize) =
+                unsafe { std::mem::transmute(b + rva::RVA_CLONE_SHADER_GROUP) };
+            let new_sg = unsafe { engine_alloc(0x38) };
+            if is_valid_ptr(new_sg) {
+                unsafe {
+                    clone_sg(new_sg, drawable_sg);
+                    (*out_pair).sg = new_sg;
+                    (*out_pair).owned = 1;
+                }
+                final_sg = new_sg;
+                cloned_now = true;
             }
         }
     }
+
+    // Clear `[draw_handler + 0x8E0] &= !1` so `PrepareDrawComponents` (`0x1403AE7E0`) ->
+    // `BindCompTextures` (`0x140293C10`) always binds the new eye albedo + normal + material onto
+    // `final_sg` cleanly (never setting `[comp_tex_data + comp*4 + 0x128] = 1`).
     unsafe {
-        bind_sg_tex(tex_entry, final_sg, PARAM_DIFFUSETEX);
-        let skip_ptr = (comp_tex_data + (comp_idx as usize) * 4 + 0x128) as *mut u32;
-        std::ptr::write_unaligned(skip_ptr, 1);
         let prep_flag = (draw_handler + 0x8E0) as *mut u8;
         let f = std::ptr::read_unaligned(prep_flag);
         if (f & 1) != 0 {
@@ -3807,12 +3874,37 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
         }
     }
 
-    if LOG_EYE_SG_BUDGET
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
-        .is_ok()
-    {
+    let si = slot_idx(slot);
+    if LAST_EYE_SG_LOG[si].swap(alb_hash, Ordering::Relaxed) != alb_hash {
+        let tex_entry = (unsafe { rd::<usize>(comp_tex_data + 0x10) })
+            .filter(|&p| is_valid_ptr(p))
+            .and_then(|arr| unsafe { rd::<u64>(arr + (comp_idx as usize) * 0x80) })
+            .unwrap_or(0);
+        let is_streamed = (tex_entry >> 63) != 0;
+        let is_tex_resident: unsafe extern "win64" fn(u64) -> usize =
+            unsafe { std::mem::transmute(b + rva::RVA_IS_TEX_RESIDENT) };
+        let resident_ptr = if is_streamed {
+            unsafe { is_tex_resident(tex_entry) }
+        } else {
+            0
+        };
+        let ov_flag = if comp_idx < 64 {
+            unsafe { rd::<u32>(comp_tex_data + (comp_idx as usize) * 4 + 0x28) }.unwrap_or(0)
+        } else {
+            0
+        };
+        let ov_key = if comp_idx < 64 {
+            unsafe { rd::<u32>(comp_tex_data + (comp_idx as usize) * 4 + 0x128) }.unwrap_or(0)
+        } else {
+            0
+        };
+        let sg_shaders = if is_valid_ptr(final_sg) {
+            unsafe { rd::<u16>(final_sg + 0x18) }.unwrap_or(0)
+        } else {
+            0
+        };
         tracing::info!(
-            "vi_body [eye_sg]: slot={} comp={comp_idx} eye={} alb={want_alb:#018x} cloned={cloned_now} sg={final_sg:#x} tex={resident_ptr:#x}",
+            "vi_body [eye_sg]: slot={} comp={comp_idx} eye={} alb={alb_hash:#018x} cloned={cloned_now} owned={cur_owned} sg={final_sg:#x} shaders={sg_shaders} ov=({ov_flag:#x},{ov_key:#x}) streamed={is_streamed} tex={resident_ptr:#x}",
             slot.display_name(),
             details.eye_color.label(),
         );
@@ -4072,6 +4164,13 @@ pub fn install(base: usize) {
             hook_get_hair_cut_mask as *const () as usize,
             &ORIG_GET_HAIR_CUT_MASK,
             "GetHairCutMask",
+        ),
+        (
+            rva::RVA_HASH_VARIATION_ITEMS,
+            rva::ENTRY_HASH_VARIATION_ITEMS,
+            hook_hash_variation_items as *const () as usize,
+            &ORIG_HASH_VARIATION_ITEMS,
+            "HashVariationItems",
         ),
     ];
 
@@ -4446,5 +4545,36 @@ mod tests {
         for &b in &[149u8, 166, 189, 206] {
             assert_eq!(only_chest_hidden[(b >> 5) as usize] & (1u32 << (b & 31)), 0);
         }
+    }
+
+    #[test]
+    fn variation_cache_hash_salt_distinguishes_all_eye_colors() {
+        let base_h = 0xDEAD_BEEFu32;
+        assert_eq!(mix_variation_hash(base_h, 0), base_h);
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(base_h);
+        for &eye in &EyeColor::ALL {
+            let mut d = BodyDetails::default();
+            d.eye_color = eye;
+            let salt = d.appearance_sig() as u64;
+            let h = mix_variation_hash(base_h, salt);
+            if eye == EyeColor::Default {
+                assert_eq!(h, base_h);
+            } else {
+                assert_ne!(h, 0);
+                assert_ne!(h, base_h);
+                assert!(seen.insert(h), "duplicate salted hash for {:?}", eye);
+            }
+            // Deterministic across repeated calls
+            assert_eq!(mix_variation_hash(base_h, salt), h);
+        }
+
+        // Verify lock-free variation-key -> appearance ring lookup (slot-isolated)
+        record_var_key_app(CharacterSlot::Jason, 0x1122_3344, 0x0000_000D);
+        record_var_key_app(CharacterSlot::Lucia, 0x1122_3344, 0x0000_0002);
+        assert_eq!(lookup_var_key_app(CharacterSlot::Jason, 0x1122_3344), Some(0x0000_000D));
+        assert_eq!(lookup_var_key_app(CharacterSlot::Lucia, 0x1122_3344), Some(0x0000_0002));
+        record_var_key_app(CharacterSlot::Jason, 0x1122_3344, 0x0000_0005);
+        assert_eq!(lookup_var_key_app(CharacterSlot::Jason, 0x1122_3344), Some(0x0000_0005));
     }
 }
