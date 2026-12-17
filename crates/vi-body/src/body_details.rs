@@ -271,6 +271,7 @@ static ORIG_RESOLVE_PIECE_ASSETS: AtomicUsize = AtomicUsize::new(0);
 static ORIG_MAYBE_CLONE_SG: AtomicUsize = AtomicUsize::new(0);
 static ORIG_GET_HAIR_CUT_MASK: AtomicUsize = AtomicUsize::new(0);
 static ORIG_HASH_VARIATION_ITEMS: AtomicUsize = AtomicUsize::new(0);
+static ORIG_SUBMIT_PED_EYES: AtomicUsize = AtomicUsize::new(0);
 
 /// Lock-free table of active tracked `(CharacterSlot, CPedDrawHandler*)` pairs for live story peds.
 /// Packed as `((slot_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
@@ -287,6 +288,7 @@ static VAR_KEY_APP_CURSOR: AtomicU32 = AtomicU32::new(0);
 static LAST_VAR_CACHE_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
 static LAST_EYE_APP_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
 static LAST_EYE_SG_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
+static LAST_EYE_PROC_LOG: [AtomicU64; 4] = [const { AtomicU64::new(u64::MAX) }; 4];
 /// Lock-free table of active tracked `(CharacterSlot, var_comp_data*)` (`[CPedDrawHandler + 0x150]`)
 /// pairs for live story peds, read lock-free inside `hook_get_hair_cut_mask` (`0x145567FB0`).
 static HAIR_TRACKED_COMP_DATA: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
@@ -4001,6 +4003,102 @@ fn apply_upper_hair_region_masks(mask: &mut [u32; 8], hide_chest: bool, hide_arm
     }
 }
 
+// --- Hook 19: SubmitPedEyes (`0x0512_8FF0`) ---
+// Sole caller `0x145128FD0` inside `PedDrawHandler_SubmitEyes` (`0x145128FA0`, called with
+// `draw_sub = draw_handler + 0x2F0`, `ped`, `var_comp_data = [draw_handler + 0x150]`).
+// Every frame, `SubmitPedEyes` calls `SubmitPedEyeToT136` (`0x145129500`) twice to allocate two
+// exclusive per-ped slots in the global `t136` CPU staging buffer (`base + 0x0A9D_7BB8`, stride
+// `0x20`, `+0x18` = `i32 v49` procedural eye preset index) and writes the allocated slot indices
+// to `[draw_sub + 0x2A8]` (left) and `[draw_sub + 0x2AC]` (right).
+// In `ped_standard_eye` (`PS_DeferredPedTexturedNC_52c46280` / `_b1a27fc2` & RT resolve), whenever
+// `v49 != -1 && (t138[v49].flags & 2) != 0` (true for Jason's stock procedural blue eyes), the
+// shader overwrites RGB albedo with `t138[v49]` and skips the `diffusetex` iris path (`label_11D8`).
+// Writing `-1` to this ped's freshly-allocated `t136[slot].v49` entries ONLY when a non-Default
+// `EyeColor` is active disables the procedural override without mutating `var_comp_data`, `t138`,
+// or any other ped, while preserving full corneal refraction, pupil dilation, and sclera tinting.
+unsafe extern "win64" fn hook_submit_ped_eyes(draw_sub: usize, ped: usize, var_comp_data: usize) {
+    let orig_addr = ORIG_SUBMIT_PED_EYES.load(Ordering::Acquire);
+    if orig_addr == 0 {
+        return;
+    }
+    let orig: unsafe extern "win64" fn(usize, usize, usize) =
+        unsafe { std::mem::transmute(orig_addr) };
+    unsafe { orig(draw_sub, ped, var_comp_data) };
+
+    if !is_valid_ptr(draw_sub) || !is_valid_ptr(ped) || !is_valid_ptr(var_comp_data) {
+        return;
+    }
+    // Mirror `0x145129019..0x145129023`: if `[draw_sub + 0x2BC]` sign bit is set, `orig` returned
+    // early without allocating fresh `t136` slots (so `+0x2A8/+0x2AC` may hold stale indices).
+    if unsafe { rd::<i8>(draw_sub + 0x2BC) }.unwrap_or(-1) < 0 {
+        return;
+    }
+
+    let draw_handler = draw_sub.wrapping_sub(0x2F0);
+    let Some(slot) = lookup_eye_tracked_slot(draw_handler)
+        .or_else(|| lookup_hair_tracked_slot(var_comp_data))
+    else {
+        return;
+    };
+    let details = desired_details(slot);
+    if matches!(details.eye_color, EyeColor::Default) {
+        return;
+    }
+
+    let b = base();
+    if b == 0 {
+        return;
+    }
+    let cap = unsafe { rd::<u32>(b + rva::RVA_EYE_T136_CAPACITY) }.unwrap_or(0);
+    let count = unsafe { rd::<u32>(b + rva::RVA_EYE_T136_COUNT) }.unwrap_or(0);
+    let limit = cap.min(count);
+    if limit == 0 {
+        return;
+    }
+
+    let slot_l = unsafe { rd::<u32>(draw_sub + 0x2A8) }.unwrap_or(rva::EYE_T136_INVALID_SLOT);
+    let slot_r = unsafe { rd::<u32>(draw_sub + 0x2AC) }.unwrap_or(rva::EYE_T136_INVALID_SLOT);
+    let orig_l_v49 = unsafe { rd::<i32>(var_comp_data + 0x2E8) }.unwrap_or(-1);
+    let orig_r_v49 = unsafe { rd::<i32>(var_comp_data + 0x2EC) }.unwrap_or(-1);
+
+    let staging_base = b + rva::RVA_EYE_T136_STAGING;
+    let mut cleared_l = false;
+    let mut cleared_r = false;
+
+    if slot_l != rva::EYE_T136_INVALID_SLOT && slot_l < limit && orig_l_v49 != -1 {
+        let p = (staging_base + (slot_l as usize) * rva::EYE_T136_STRIDE + rva::EYE_T136_V49_OFF)
+            as *mut i32;
+        if unsafe { std::ptr::read_unaligned(p) } == orig_l_v49 {
+            unsafe { std::ptr::write_unaligned(p, -1) };
+            cleared_l = true;
+        }
+    }
+    if slot_r != rva::EYE_T136_INVALID_SLOT && slot_r < limit && orig_r_v49 != -1 {
+        let p = (staging_base + (slot_r as usize) * rva::EYE_T136_STRIDE + rva::EYE_T136_V49_OFF)
+            as *mut i32;
+        if unsafe { std::ptr::read_unaligned(p) } == orig_r_v49 {
+            unsafe { std::ptr::write_unaligned(p, -1) };
+            cleared_r = true;
+        }
+    }
+
+    let si = slot_idx(slot);
+    let log_sig = ((details.eye_color as u64) << 48)
+        | (((orig_l_v49 as u32 & 0xFFFF) as u64) << 16)
+        | ((orig_r_v49 as u32 & 0xFFFF) as u64)
+        | (if cleared_l { 1u64 << 40 } else { 0 })
+        | (if cleared_r { 1u64 << 41 } else { 0 });
+    if LAST_EYE_PROC_LOG[si].swap(log_sig, Ordering::Relaxed) != log_sig {
+        let hash_l = unsafe { rd::<u32>(var_comp_data + 0x2E0) }.unwrap_or(0);
+        let hash_r = unsafe { rd::<u32>(var_comp_data + 0x2E4) }.unwrap_or(0);
+        tracing::info!(
+            "vi_body [eye_proc]: slot={} eye={} preset=({hash_l:#010x},{hash_r:#010x}) v49=({orig_l_v49},{orig_r_v49}) slots=({slot_l},{slot_r}) cleared=({cleared_l},{cleared_r})",
+            slot.display_name(),
+            details.eye_color.label(),
+        );
+    }
+}
+
 /// Installs all verified Stage 2 skin-overlay, sweat, strand-hair, and head/eye asset hooks.
 pub fn install(base: usize) {
     let hooks: &[(usize, &[u8], usize, &AtomicUsize, &str)] = &[
@@ -4171,6 +4269,13 @@ pub fn install(base: usize) {
             hook_hash_variation_items as *const () as usize,
             &ORIG_HASH_VARIATION_ITEMS,
             "HashVariationItems",
+        ),
+        (
+            rva::RVA_SUBMIT_PED_EYES,
+            rva::ENTRY_SUBMIT_PED_EYES,
+            hook_submit_ped_eyes as *const () as usize,
+            &ORIG_SUBMIT_PED_EYES,
+            "SubmitPedEyes",
         ),
     ];
 

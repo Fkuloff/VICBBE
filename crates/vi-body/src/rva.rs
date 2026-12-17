@@ -227,6 +227,25 @@ pub const ENTRY_GET_HAIR_CUT_MASK: &[u8] = &[
     0x04,
 ];
 
+/// Verified 1.0.2.1 per-frame ped eye GPU descriptor submitter (`0x145128FF0`, sole caller
+/// `0x145128FD0` inside `PedDrawHandler_SubmitEyes` `0x145128FA0`; 19-byte RIP-free prologue)
+/// and its `t136` CPU staging buffer (`0x14A9D7BB8`, stride `0x20`, `+0x18` = `i32 v49` procedural
+/// eye preset index). In `ped_standard_eye` (`PS_DeferredPedTexturedNC_52c46280` / `_b1a27fc2` and
+/// `ped_standard_eyeCS_RaytracingResolve`), `v49 != -1 && (t138[v49].flags & 2) != 0` overwrites
+/// iris RGB with procedural colors and skips `diffusetex` completely; setting `t136[slot].v49 = -1`
+/// preserves full corneal refraction, pupil dilation, and sclera tinting while sampling `diffusetex`.
+pub const RVA_SUBMIT_PED_EYES: usize = 0x0512_8FF0;
+pub const ENTRY_SUBMIT_PED_EYES: &[u8] = &[
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0xA8,
+    0x00, 0x00, 0x00,
+];
+pub const RVA_EYE_T136_CAPACITY: usize = 0x0A9D_7BB0;
+pub const RVA_EYE_T136_COUNT: usize = 0x0A9D_7BB4;
+pub const RVA_EYE_T136_STAGING: usize = 0x0A9D_7BB8;
+pub const EYE_T136_STRIDE: usize = 0x20;
+pub const EYE_T136_V49_OFF: usize = 0x18;
+pub const EYE_T136_INVALID_SLOT: u32 = 0x7FF;
+
 // --- Direct game calls ---
 pub const RVA_GET_ENT_TBL: usize = 0x04D9_FA40;
 pub const RVA_EXPR_COMP_IDX: usize = 0x0ABC_3B18;
