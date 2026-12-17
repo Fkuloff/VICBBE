@@ -57,7 +57,7 @@ const RVA_UI_REFRESH_OBJECT: usize = 0x044D_11D0;
 const RVA_UI_LIST_CHANGED: usize = 0x044D_1230;
 
 // Variant hash (`joaat("Base")`). Passing `0` fails silently inside `0x143E47940`.
-const BASE_VARIANT: u32 = 0x44E2_1C90;
+pub(crate) const BASE_VARIANT: u32 = 0x44E2_1C90;
 
 // Nude body overlay slots & character-matched pieces (verified in `wardrobe.rs`, `undress.rs`, `intimacy`).
 const SLOT_BODYNIPPLES: u32 = 0x560B_FB65;
@@ -77,13 +77,20 @@ const ITEM_FR1_PUBIC_HAIR: u32 = 0x1058_A252;
 
 #[inline]
 fn is_non_protag_genitals_item(item: u32) -> bool {
-    matches!(item, ITEM_MANDY_GENITALS | ITEM_VICKI_GENITALS)
+    matches!(
+        item,
+        ITEM_MANDY_GENITALS
+            | ITEM_VICKI_GENITALS
+            | 0xCDA1_A082 // Deep Brown
+            | 0x2B55_A578 // Olive Latina
+            | 0xF4E0_C036 // Fair Asian
+    )
 }
 
 /// All 42 verified clothing, underwear, footwear, headwear, and wearable accessory/jewelry slots
 /// (`wardrobe.rs:258-301`). NEVER includes head, hair, eyes, skin, body, nails, piercings, nipples,
 /// genitals, or body-shape parameters.
-const FULL_NAKED_STRIP: &[u32] = &[
+pub(crate) const FULL_NAKED_STRIP: &[u32] = &[
     0xB717_4333, // T-Shirts
     0x3F50_F104, // Tank Tops
     0x1B3E_549C, // Shirts
@@ -267,6 +274,7 @@ extern "win64" fn hook_every_frame_stream() {
             IN_STREAM_HOOK.with(|f| f.set(false));
         }
     }
+    crate::obody_naked::on_every_frame_stream();
 
     let orig_addr = ORIG_EVERY_FRAME_STREAM.load(Ordering::Acquire);
     if orig_addr != 0 {
@@ -351,7 +359,7 @@ fn is_naked_hash(h: u32) -> bool {
     h == TXT_OUTFIT_NAKED || h == TXT_OUTFIT_NAKED_EQ
 }
 
-fn item_def_exists(item: u32) -> bool {
+pub(crate) fn item_def_exists(item: u32) -> bool {
     let b = base();
     if b == 0 {
         return false;
@@ -568,6 +576,7 @@ fn put_pieces_atomic(ped: usize, steps: &[Step]) -> Result<(), u8> {
             b + RVA_CB2_COPY,
             b + RVA_CB_NOOP,
         ];
+        crate::obody_naked::register_our_cloth_req(ped, req_id, crate::now_ms());
         req_submit(req_id, 1, &cb1, &cb2);
         Ok(())
     }

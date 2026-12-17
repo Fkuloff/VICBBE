@@ -487,6 +487,7 @@ enum RowKind {
     Header,
     SaveAsNewPreset,
     RandomPreset,
+    ToggleNaked,
     SwitchTarget,
     VanillaStock,
     Preset { slug: String, name: String },
@@ -1113,6 +1114,7 @@ fn build_rows_for_session_with_presets(
     rows.push(RowKind::Header);
     rows.push(RowKind::SaveAsNewPreset);
     rows.push(RowKind::RandomPreset);
+    rows.push(RowKind::ToggleNaked);
     if has_alt_target {
         rows.push(RowKind::SwitchTarget);
     }
@@ -1253,6 +1255,19 @@ fn sync_rows_to_datamodel(sess: &mut ObodySession, notify_existing: bool) {
                 true,
                 true,
             ),
+            RowKind::ToggleNaked => {
+                let lbl = if sess.target.is_player {
+                    "Make Naked".to_owned()
+                } else {
+                    "Make NPC Naked".to_owned()
+                };
+                let tag = if crate::obody_naked::is_ped_naked(sess.target.ped, sess.target.handle) {
+                    "ON".to_owned()
+                } else {
+                    "OFF".to_owned()
+                };
+                (lbl, tag, true, true, true)
+            }
             RowKind::SaveAsNewPreset => {
                 if let Some((ref row_lbl, ref row_val, _, _)) = naming_ui {
                     (row_lbl.clone(), row_val.clone(), true, true, true)
@@ -1562,6 +1577,32 @@ fn handle_gdl_action(action: GdlAction, now_ms: u64) {
                             RowKind::RandomPreset => {
                                 if let Some(slug) = next_random_preset_slug(sess) {
                                     toast = Some(apply_and_save_selection(sess, Some(&slug)));
+                                }
+                            }
+                            RowKind::ToggleNaked => {
+                                match crate::obody_naked::toggle_naked_for_ped(
+                                    sess.target.ped,
+                                    sess.target.handle,
+                                    sess.target.story_slot,
+                                    now_ms,
+                                ) {
+                                    Ok(true) => {
+                                        sync_rows_to_datamodel(sess, true);
+                                        toast = Some((
+                                            "VI OBody",
+                                            format!("Stripped {}.", sess.target.display_name),
+                                        ));
+                                    }
+                                    Ok(false) => {
+                                        sync_rows_to_datamodel(sess, true);
+                                        toast = Some((
+                                            "VI OBody",
+                                            format!("Restored clothes on {}.", sess.target.display_name),
+                                        ));
+                                    }
+                                    Err(e) => {
+                                        toast = Some(("VI OBody", format!("Naked toggle failed: {e}")));
+                                    }
                                 }
                             }
                             RowKind::SaveAsNewPreset => {
@@ -1894,6 +1935,9 @@ fn tick_obody_naming(now_ms: u64) -> bool {
 /// - Drains native `GENERIC_DYNAMIC_LIST` focus/select/back events on the script thread.
 /// - Monitors external close or target despawn/death so no NPC is ever left frozen.
 pub fn tick(now_ms: u64) {
+    // Tick OBody NPC naked streaming/restore retries and despawn cleanup.
+    crate::obody_naked::tick(now_ms);
+
     // 0. Inline native Preset Naming mode owns all keyboard & controller input until Save or Cancel.
     let naming_active = tick_obody_naming(now_ms);
 
@@ -2042,9 +2086,10 @@ mod tests {
         assert_eq!(rows[0], RowKind::Header);
         assert_eq!(rows[1], RowKind::SaveAsNewPreset);
         assert_eq!(rows[2], RowKind::RandomPreset);
-        assert_eq!(rows[3], RowKind::SwitchTarget);
-        assert!(matches!(rows[4], RowKind::Preset { ref slug, .. } if slug == "curvy"));
-        assert!(matches!(rows[5], RowKind::Preset { ref slug, .. } if slug == "slim"));
-        assert_eq!(rows[6], RowKind::VanillaStock);
+        assert_eq!(rows[3], RowKind::ToggleNaked);
+        assert_eq!(rows[4], RowKind::SwitchTarget);
+        assert!(matches!(rows[5], RowKind::Preset { ref slug, .. } if slug == "curvy"));
+        assert!(matches!(rows[6], RowKind::Preset { ref slug, .. } if slug == "slim"));
+        assert_eq!(rows[7], RowKind::VanillaStock);
     }
 }
