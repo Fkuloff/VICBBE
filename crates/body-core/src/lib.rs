@@ -1587,8 +1587,10 @@ pub struct BodyDetails {
     pub body_skin_shade: BodySkinShade,
     /// Native the Xbox title `ped_standard_eye` iris albedo override (`ResolvePieceAssets`).
     pub eye_color: EyeColor,
-    /// Persist removal of male 3D chest & arm hair (`SLOT_CHEST_HAIR` + `SLOT_CHEST_HAIR_COLOR`).
+    /// Persist removal of male 3D chest hair (independent of arm hair via `GetHairCutMask`).
     pub chest_hair_removed: bool,
+    /// Persist removal of male 3D arm hair (independent of chest hair via `GetHairCutMask`).
+    pub arm_hair_removed: bool,
     /// Persist removal of male 3D leg hair (`SLOT_LEG_HAIR` + `SLOT_LEG_HAIR_COLOR`).
     pub leg_hair_removed: bool,
     /// Persist removal of male 3D full-body hair (`SLOT_FULL_BODY_HAIR`).
@@ -1623,6 +1625,7 @@ impl BodyDetails {
             && matches!(self.body_skin_shade, BodySkinShade::MatchEthnicity)
             && matches!(self.eye_color, EyeColor::Default)
             && !self.chest_hair_removed
+            && !self.arm_hair_removed
             && !self.leg_hair_removed
             && !self.full_body_hair_removed
     }
@@ -1674,7 +1677,7 @@ impl BodyDetails {
     }
 
     /// Packs `eye_color` (bits 0..=7), `head_ethnicity` (bits 8..=15), `body_skin_shade`
-    /// (bits 16..=23), and male body-hair removal flags (bits 24..=26) into a lock-free `u32`
+    /// (bits 16..=23), and male body-hair removal flags (bits 24..=27) into a lock-free `u32`
     /// (`0` when all are Default/Stock).
     #[inline]
     pub fn pack_appearance_u32(&self) -> u32 {
@@ -1684,6 +1687,7 @@ impl BodyDetails {
             | ((self.chest_hair_removed as u32) << 24)
             | ((self.leg_hair_removed as u32) << 25)
             | ((self.full_body_hair_removed as u32) << 26)
+            | ((self.arm_hair_removed as u32) << 27)
     }
 
     pub fn unpack_u64(bits: u64) -> Self {
@@ -1717,6 +1721,7 @@ impl BodyDetails {
         let chest_hair_removed = ((app_bits >> 24) & 1) != 0;
         let leg_hair_removed = ((app_bits >> 25) & 1) != 0;
         let full_body_hair_removed = ((app_bits >> 26) & 1) != 0;
+        let arm_hair_removed = ((app_bits >> 27) & 1) != 0;
         Self {
             cellulite: cell,
             stretchmarks_style: sm_style,
@@ -1738,6 +1743,7 @@ impl BodyDetails {
             body_skin_shade,
             eye_color,
             chest_hair_removed,
+            arm_hair_removed,
             leg_hair_removed,
             full_body_hair_removed,
         }
@@ -1756,7 +1762,7 @@ impl BodyDetails {
     #[inline]
     pub fn body_hair_sig(&self) -> u32 {
         let bits = self.pack_u64();
-        let removed_bits = (self.pack_appearance_u32() >> 24) & 0x7;
+        let removed_bits = (self.pack_appearance_u32() >> 24) & 0xF;
         (((bits >> 27) & 0xFFFF) as u32)
             | ((((bits >> 57) & 0x1F) as u32) << 16)
             | (removed_bits << 21)
@@ -2713,6 +2719,7 @@ impl BodyPreset {
         self.details.body_oil = src.details.body_oil;
         self.details.body_sweat = src.details.body_sweat;
         self.details.chest_hair_removed = src.details.chest_hair_removed;
+        self.details.arm_hair_removed = src.details.arm_hair_removed;
         self.details.leg_hair_removed = src.details.leg_hair_removed;
         self.details.full_body_hair_removed = src.details.full_body_hair_removed;
     }
@@ -4572,26 +4579,32 @@ mod tests {
 
     #[test]
     fn male_body_hair_removed_flags_and_tanline_gender_labels() {
-        // Backwards-compatible serde: old preset JSON without the 3 body-hair flags defaults to false.
+        // Backwards-compatible serde: old preset JSON without the 4 body-hair flags defaults to false.
         let legacy: BodyDetails = serde_json::from_str(r#"{"cellulite": 0.25}"#).expect("legacy json");
         assert!(!legacy.chest_hair_removed);
+        assert!(!legacy.arm_hair_removed);
         assert!(!legacy.leg_hair_removed);
         assert!(!legacy.full_body_hair_removed);
 
-        // Packing / unpacking preserves removed flags cleanly and updates body_hair_sig without touching appearance_sig.
+        // Packing / unpacking preserves independent chest & arm hair flags cleanly and updates
+        // body_hair_sig without touching appearance_sig.
         let mut d = BodyDetails::default();
         assert!(d.is_default());
         assert_eq!(d.body_hair_sig(), 0);
         assert_eq!(d.appearance_sig(), 0);
-        d.chest_hair_removed = true;
-        d.leg_hair_removed = true;
+        d.arm_hair_removed = true;
         assert!(!d.is_default());
-        assert_ne!(d.body_hair_sig(), 0);
+        let arm_only_sig = d.body_hair_sig();
+        assert_ne!(arm_only_sig, 0);
         assert_eq!(d.appearance_sig(), 0);
+        d.chest_hair_removed = true;
+        assert_ne!(d.body_hair_sig(), arm_only_sig);
+        d.leg_hair_removed = true;
         d.eye_color = EyeColor::IceBlue;
         d.full_body_hair_removed = true;
         let round = BodyDetails::unpack_all(d.pack_u64(), d.pack_facepaint_u32(), d.pack_appearance_u32());
         assert!(round.chest_hair_removed);
+        assert!(round.arm_hair_removed);
         assert!(round.leg_hair_removed);
         assert!(round.full_body_hair_removed);
         assert_eq!(round.eye_color, EyeColor::IceBlue);

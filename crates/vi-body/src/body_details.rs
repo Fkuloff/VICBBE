@@ -36,23 +36,26 @@ const OV_STRETCH_HIPS_THIGHS: u32 = 0x3275_0FD8;   // zone=2 outer thighs & hips
 const OV_STRETCH_UPPER_HIPS: u32 = 0x891E_BD2A;    // zone=2 upper hip / glute side patches (mask f849c167755fc42f)
 const OV_STRETCH_UPPER_TORSO: u32 = 0xAD9C_3CA0;   // zone=1 upper belly / torso
 
-// Female Tanlines (mode=4 chromophore melanin/hemoglobin shifts, paired zone=1 upper + zone=2 lower)
-const OV_TAN_BIKINI_UP: u32 = 0x0C03_6957;
-const OV_TAN_HALTER_UP: u32 = 0xE78D_A06C;
-const OV_TAN_TANK_UP: u32 = 0x5E5B_87D3;           // real sleeveless tank top (replaces mis-tagged head mask 0x9FF7_9141)
-const OV_TAN_CROP_UP: u32 = 0x232E_8B0E;
-const OV_TAN_SUNBURN_UP: u32 = 0x067A_92B8;
+// Female Tanlines (mode=4 chromophore melanin/hemoglobin shifts, paired zone=1 upper + zone=2 lower,
+// hashes verified directly against decoded `1b894000.pso` records and their real mask textures).
+const OV_TAN_BIKINI_UP: u32 = 0x0C03_6957;           // mask 156c31ab43485bfc (halter bikini)
+const OV_TAN_HALTER_UP: u32 = 0xE78D_A06C;           // mask a59bf9042110d482 (bra/bikini)
+const OV_TAN_TANK_UP: u32 = 0x6BD1_22BE;             // mask 12337c30dbaba877 (crisp sleeveless tank top)
+const OV_TAN_CROP_UP: u32 = 0x232E_8B0E;             // mask 6ff98e6ea2b0f5ba (crop top)
+const OV_TAN_SUNBURN_UP: u32 = 0x067A_92B8;          // mask f85f4d22147be95d (bikini sunburn)
 
-const OV_TAN_BIKINI_LO: u32 = 0x033A_DABF;
-const OV_TAN_SHORTS_LO: u32 = 0xB450_62AE;
-const OV_TAN_SUNBURN_LO: u32 = 0x0858_D3DA;
+const OV_TAN_BIKINI_LO: u32 = 0x033A_DABF;           // mask 542ffed5e8ae55e9 (bikini bottoms)
+const OV_TAN_SHORTS_LO: u32 = 0xEFBF_598B;           // mask c82f23006fa9b563 (crisp shorts line)
+const OV_TAN_SUNBURN_LO: u32 = 0x0858_D3DA;          // mask e041eb65a66ea265 (bikini bottoms sunburn)
 
-// Male Tanlines & Sunburn (mode=4, visually verified shirtless/tank/t-shirt + trunks/shorts)
-const OV_TAN_MALE_SHIRTLESS_UP: u32 = 0x48FE_D6AE; // full torso & arms beach tan (zero bra/bikini)
-const OV_TAN_MALE_TSHIRT_UP: u32 = 0x844C_4D58;    // crisp short-sleeve t-shirt farmer's tan
-const OV_TAN_MALE_TRUNKS_LO: u32 = 0x48C6_8B9C;    // short swim trunks straight line
-const OV_TAN_MALE_SUNBURN_UP: u32 = 0x2B48_96AC;   // shirtless chest/shoulders/arms beach sunburn
-const OV_TAN_MALE_SUNBURN_LO: u32 = 0x383E_CC38;   // swim-trunks horizontal sunburn
+// Male Tanlines & Sunburn (mode=4, exact `1b894000.pso` hashes matched to `tan_tex/` PNGs;
+// zero bra/bikini shapes, zero long-sleeve/blank shifted hashes).
+const OV_TAN_MALE_SHIRTLESS_UP: u32 = 0x3281_29B3;   // mask 16ab50b43c7ff92d: full shirtless torso & arms beach tan
+const OV_TAN_MALE_TSHIRT_UP: u32 = 0x6A80_19C0;      // mask 212be6fbad21d688: crisp short-sleeve t-shirt farmer's tan
+const OV_TAN_MALE_TRUNKS_LO: u32 = 0x55F8_A600;      // mask 1f0b98a363e1cdb8: crisp horizontal swim trunks line
+const OV_TAN_MALE_BOARDSHORTS_LO: u32 = 0xB08D_DB41; // mask 8d7a73a05e20df0f: mid-thigh boardshorts line
+const OV_TAN_MALE_SUNBURN_UP: u32 = 0x3D0D_BA36;     // mask f2ff2a888d71b315: shirtless chest/shoulders/arms beach sunburn
+const OV_TAN_MALE_SUNBURN_LO: u32 = 0x468E_68D7;     // mask 1f0b98a363e1cdb8: horizontal swim-trunks sunburn
 
 // Body Oil (mode=7 native skin-roughness overlay in `ped_standard_skin` / `ped_standard_head`).
 // `0x9E0C_FF2E` (zone=1 upper) and `0x33C3_BE42` (zone=0 head) use material `0xAFE5_8A31` with
@@ -136,13 +139,45 @@ pub const ITEM_FR1_PUBIC_ALT_NAT: u32 = 0x87F5_8D72; // bodyhairgenitals_fr1_000
 pub const ITEM_FR1_PUBIC_FULL: u32 = 0x3ABE_D547;    // genitalhairfull_fr1_000_curly_thick_full (cat 0x8C8F5410)
 pub const ITEM_FR1_ARMPIT: u32 = 0x86E0_5E94;        // armpithairfull_fr1_000_straight_regular_full (cat 0x13CF4B00)
 
-// Male (`mr1`) pubic & armpit hair items
-pub const ITEM_MR1_PUBIC_STOCK: u32 = 0x7697_8833;   // genitalhairfull_mr1_000_curly_thick_full (Jason stock)
-pub const ITEM_MR1_PUBIC_LIGHT: u32 = 0xAB81_1A72;   // genitalhairfull_mr1_002_curly_regular_full
-pub const ITEM_MR1_PUBIC_FULL: u32 = 0x5A0A_328B;    // genitalhairfull_mr1_000_curly_thick_full
-pub const ITEM_MR1_ARMPIT_LIGHT: u32 = 0xE63D_C4EA;  // armpithairfull_mr1_001_straight_light_full
-pub const ITEM_MR1_ARMPIT_REG: u32 = 0xC248_9EF6;    // armpithairfull_mr1_000_straight_regular_full
-pub const ITEM_MR1_ARMPIT_THICK: u32 = 0x1AD1_D11A;  // armpithairfull_mr1_002_straight_thick_full
+// Male (`mr1`) pubic, armpit & stock chest+arm hair items
+pub const ITEM_MR1_PUBIC_STOCK: u32 = 0x7697_8833;      // genitalhairfull_mr1_000_curly_thick_full (Jason stock)
+pub const ITEM_MR1_PUBIC_LIGHT: u32 = 0xAB81_1A72;      // genitalhairfull_mr1_002_curly_regular_full
+pub const ITEM_MR1_PUBIC_FULL: u32 = 0x5A0A_328B;       // genitalhairfull_mr1_000_curly_thick_full
+pub const ITEM_MR1_ARMPIT_LIGHT: u32 = 0xE63D_C4EA;     // armpithairfull_mr1_001_straight_light_full
+pub const ITEM_MR1_ARMPIT_REG: u32 = 0xC248_9EF6;       // armpithairfull_mr1_000_straight_regular_full
+pub const ITEM_MR1_ARMPIT_THICK: u32 = 0x1AD1_D11A;     // armpithairfull_mr1_002_straight_thick_full
+pub const ITEM_MR1_CHEST_HAIR_STOCK: u32 = 0xB202_4167; // chesthairfull_mr1_003_curly_regular_full (Jason stock: chest + arms)
+
+/// Builds a 256-bit (`[u32; 8]`) strand-hair region cut mask from verified `.#gr` subgroup bit indices.
+const fn build_hair_region_mask(bits: &[u8]) -> [u32; 8] {
+    let mut mask = [0u32; 8];
+    let mut i = 0;
+    while i < bits.len() {
+        let b = bits[i] as usize;
+        mask[b >> 5] |= 1u32 << (b & 31);
+        i += 1;
+    }
+    mask
+}
+
+/// Verified `SLOT_BODYUPPERS` torso/chest subgroup bits across all 5 `chesthairfull_mr1_*` grooms
+/// (`0xf2543010`, `0xf2557010`, `0xf2579010`, `0xf2330010`, `0xf25dc010`). Strictly excludes arm
+/// bits (`149..=178`, `189..=218`) and armpit bits (`188`, `228..=230`).
+const UPPER_CHEST_HAIR_MASK: [u32; 8] = build_hair_region_mask(&[
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+    50, 51, 52, 53, 54, 55, 56, 57, 58, 81, 184, 224,
+]);
+
+/// Verified `SLOT_BODYUPPERS` left & right arm/forearm/hand subgroup bits across
+/// `chesthairfull_mr1_001/003` and `bodyhairfull_mr1_000..007`. Strictly excludes chest bits and
+/// armpit bits (`188`, `228..=230`).
+const UPPER_ARM_HAIR_MASK: [u32; 8] = build_hair_region_mask(&[
+    // Left arm / forearm / hand
+    149, 150, 152, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 178,
+    // Right arm / forearm / hand (+40 symmetry)
+    189, 190, 192, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 218,
+]);
 
 // Native `hair_tables.json` `length_presets` (`Shave_Bodyhair_001..002`), `lod_presets`, and matmap fallback.
 const LEN_SHAVE_BODYHAIR_001: u32 = 0xF65A_C7C8; // shortest / stubble
@@ -234,11 +269,19 @@ static ORIG_RESOLVE_STRAND_HAIR: AtomicUsize = AtomicUsize::new(0);
 static ORIG_COMPOSE_VARIATION: AtomicUsize = AtomicUsize::new(0);
 static ORIG_RESOLVE_PIECE_ASSETS: AtomicUsize = AtomicUsize::new(0);
 static ORIG_MAYBE_CLONE_SG: AtomicUsize = AtomicUsize::new(0);
+static ORIG_GET_HAIR_CUT_MASK: AtomicUsize = AtomicUsize::new(0);
 
-/// Lock-free table of active tracked `(CharacterSlot, CPedDrawHandler*)` pairs for peds with a
-/// non-default `EyeColor`. Packed as `((slot_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
+/// Lock-free table of active tracked `(CharacterSlot, CPedDrawHandler*)` pairs for live story peds.
+/// Packed as `((slot_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
 /// Updated on the script thread in `lib.rs` and read lock-free inside `hook_maybe_clone_sg`.
 static EYE_TRACKED_HANDLERS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+/// Tracks the `(draw_handler, eye_comp_idx)` slot where `hook_maybe_clone_sg` set `skip_bind_flag = 1`
+/// so stale flags are cleared back to `0` if `comp_idx` shifts or `EyeColor` returns to `Default`.
+/// Packed as `((comp_idx + 1) << 56) | (draw_handler & 0x00FF_FFFF_FFFF_FFFF)`.
+static EYE_SKIP_BIND_SLOTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
+/// Lock-free table of active tracked `(CharacterSlot, var_comp_data*)` (`[CPedDrawHandler + 0x150]`)
+/// pairs for live story peds, read lock-free inside `hook_get_hair_cut_mask` (`0x145567FB0`).
+static HAIR_TRACKED_COMP_DATA: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
 static LOG_SKINOV_STREAM_BUDGET: AtomicU32 = AtomicU32::new(12);
 static LOG_SKINOV_BUILD_BUDGET: AtomicU32 = AtomicU32::new(24);
@@ -286,6 +329,7 @@ static LOG_ARMPIT_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_BROWS_BUDGET: AtomicU32 = AtomicU32::new(24);
 static LOG_APPEARANCE_BUDGET: AtomicU32 = AtomicU32::new(48);
 static LOG_EYE_SG_BUDGET: AtomicU32 = AtomicU32::new(24);
+static LOG_HAIR_CUT_MASK_BUDGET: AtomicU32 = AtomicU32::new(16);
 
 thread_local! {
     /// Active `CharacterSlot` index (`0..=3`, or `u8::MAX` if untracked) while inside
@@ -531,6 +575,73 @@ fn lookup_eye_tracked_slot(draw_handler: usize) -> Option<CharacterSlot> {
     None
 }
 
+/// Refreshes the lock-free table of `var_comp_data*` (`[CPedDrawHandler + 0x150]`) pointers for
+/// live story peds so `hook_get_hair_cut_mask` (`0x145567FB0`) can mask chest vs arm hair on GPU.
+pub fn refresh_hair_tracked_comp_data(entries: &[(CharacterSlot, usize)]) {
+    for (i, atom) in HAIR_TRACKED_COMP_DATA.iter().enumerate() {
+        let val = entries
+            .get(i)
+            .filter(|&(_, ptr)| is_valid_ptr(*ptr))
+            .map(|&(slot, ptr)| {
+                (((slot_idx(slot) as u64) + 1) << 56) | ((ptr as u64) & 0x00FF_FFFF_FFFF_FFFF)
+            })
+            .unwrap_or(0);
+        atom.store(val, Ordering::Release);
+    }
+}
+
+#[inline]
+fn lookup_hair_tracked_slot(var_comp_data: usize) -> Option<CharacterSlot> {
+    if !is_valid_ptr(var_comp_data) {
+        return None;
+    }
+    let ptr_masked = (var_comp_data as u64) & 0x00FF_FFFF_FFFF_FFFF;
+    for atom in &HAIR_TRACKED_COMP_DATA {
+        let v = atom.load(Ordering::Acquire);
+        if v != 0 && (v & 0x00FF_FFFF_FFFF_FFFF) == ptr_masked {
+            let tag = ((v >> 56) as u8).saturating_sub(1);
+            return slot_from_idx(tag);
+        }
+    }
+    None
+}
+
+fn take_eye_skip_bind_comp(draw_handler: usize) -> Option<u32> {
+    let dh_masked = (draw_handler as u64) & 0x00FF_FFFF_FFFF_FFFF;
+    for atom in &EYE_SKIP_BIND_SLOTS {
+        let v = atom.load(Ordering::Acquire);
+        if v != 0 && (v & 0x00FF_FFFF_FFFF_FFFF) == dh_masked {
+            if atom.compare_exchange(v, 0, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+                return Some(((v >> 56) as u32).saturating_sub(1));
+            }
+        }
+    }
+    None
+}
+
+fn record_eye_skip_bind_comp(draw_handler: usize, comp_idx: u32) -> Option<u32> {
+    if comp_idx >= 255 {
+        return None;
+    }
+    let dh_masked = (draw_handler as u64) & 0x00FF_FFFF_FFFF_FFFF;
+    let packed = (((comp_idx as u64) + 1) << 56) | dh_masked;
+    for atom in &EYE_SKIP_BIND_SLOTS {
+        let v = atom.load(Ordering::Acquire);
+        if v != 0 && (v & 0x00FF_FFFF_FFFF_FFFF) == dh_masked {
+            let prev = ((v >> 56) as u32).saturating_sub(1);
+            atom.store(packed, Ordering::Release);
+            return if prev != comp_idx { Some(prev) } else { None };
+        }
+    }
+    for atom in &EYE_SKIP_BIND_SLOTS {
+        if atom.compare_exchange(0, packed, Ordering::AcqRel, Ordering::Relaxed).is_ok() {
+            return None;
+        }
+    }
+    EYE_SKIP_BIND_SLOTS[0].store(packed, Ordering::Release);
+    None
+}
+
 /// Records an explicit user-selected `CSkinTone` hash for `slot` (`0` resets to stock tone)
 /// so tanlines dynamically re-calibrate on all 4 characters including Mandy & Vicky.
 pub fn set_user_skin_tone(slot: CharacterSlot, tone_hash: u32) {
@@ -716,22 +827,30 @@ fn skin_base_chromo_for_slot(slot: CharacterSlot) -> (u32, [f32; 3]) {
 
 /// Calibrated Mode 4 tanline chromophore delta `[d_melanin, d_melanin_blend, d_hemoglobin]` solved
 /// directly against retail `skinalbedolut` (`32x16x16`) for the ped's untouched `base_chromo`.
-/// - Mandy (`[0.115, 0.000, 0.130]`) -> `[+0.070,  0.000, +0.015]` -> ratio `[0.759, 0.622, 0.521]` (R/B = 1.46)
-/// - Vicky (`[0.169, 1.000, 0.002]`) -> `[+0.082, -1.000, +0.080]` -> ratio `[0.764, 0.621, 0.520]` (R/B = 1.47)
-/// - Any mid-blend Lucia/Jason tone  -> pulls eumelanin `blend` to `0.0` so tanlines are always warm
-///   golden-bronze while leaving `[out_obj + 0x2D4]` (and Mode 5 nipples/areolae) 100% untouched!
+/// - Light/medium (`mel <= 0.22`: Mandy `[0.115, 0.000, 0.130]`, Vicky `[0.169, 1.000, 0.002]`,
+///   stock Lucia/Jason) -> pulls `blend` to `0.0` with `d_mel ~ +0.070..+0.082` for warm golden-bronze.
+/// - Darker tones (`mel > 0.22`, e.g. Rich Brown `0x51c1962b` `[0.391, 0.350, 0.000]` / Deep Ebony) ->
+///   smoothly tapers `d_blend` toward `0.0` (so dark eumelanin isn't lightened!) and boosts `d_mel`
+///   to `+0.14..+0.18` (clamped so `mel + d_mel <= 0.95`) for rich, clearly visible tanline contrast.
 fn tanline_delta_for_base(base: [f32; 3]) -> [f32; 3] {
     let [mel, blend, hemo] = base;
-    let d_blend = -blend;
-    let d_mel = (0.070 + 0.012 * blend - ((mel - 0.20).max(0.0) * 0.12)).clamp(0.045, 0.085);
+    let base_d_mel = (0.070 + 0.012 * blend - ((mel - 0.20).max(0.0) * 0.12)).clamp(0.045, 0.085);
     let d_hemo = (0.082 - hemo).clamp(0.015, 0.080);
+    if mel <= 0.22 {
+        return [base_d_mel, -blend, d_hemo];
+    }
+    let dark_t = ((mel - 0.22) / 0.18).clamp(0.0, 1.0);
+    let d_blend = -blend * (1.0 - dark_t);
+    let target_dark_mel = 0.18_f32.min((0.95 - mel).max(0.06));
+    let d_mel = (base_d_mel * (1.0 - dark_t) + target_dark_mel * dark_t).clamp(0.06, 0.20);
     [d_mel, d_blend, d_hemo]
 }
 
 /// Calibrated Mode 4 sunburn chromophore delta solved against retail `skinalbedolut` for `base_chromo`.
 fn sunburn_delta_for_base(base: [f32; 3]) -> [f32; 3] {
-    let [_mel, blend, hemo] = base;
-    let d_blend = -0.80 * blend;
+    let [mel, blend, hemo] = base;
+    let dark_t = ((mel - 0.22) / 0.18).clamp(0.0, 1.0);
+    let d_blend = -0.80 * blend * (1.0 - 0.75 * dark_t);
     let d_mel = 0.030 * blend;
     let d_hemo = (0.30 + 0.15 * blend + (0.10 - hemo).max(0.0) * 0.5).clamp(0.28, 0.48);
     [d_mel, d_blend, d_hemo]
@@ -906,9 +1025,9 @@ fn collect_active_overlays(
             match details.tanlines_style {
                 TanlinesStyle::Off => None,
                 TanlinesStyle::Bikini => Some((OV_TAN_MALE_SHIRTLESS_UP, OV_TAN_MALE_TRUNKS_LO)),
-                TanlinesStyle::HalterBikini => Some((OV_TAN_MALE_SHIRTLESS_UP, OV_TAN_SHORTS_LO)),
+                TanlinesStyle::HalterBikini => Some((OV_TAN_MALE_SHIRTLESS_UP, OV_TAN_MALE_BOARDSHORTS_LO)),
                 TanlinesStyle::TankShorts => Some((OV_TAN_TANK_UP, OV_TAN_SHORTS_LO)),
-                TanlinesStyle::CropBikini => Some((OV_TAN_MALE_TSHIRT_UP, OV_TAN_BIKINI_LO)),
+                TanlinesStyle::CropBikini => Some((OV_TAN_MALE_TSHIRT_UP, OV_TAN_SHORTS_LO)),
                 TanlinesStyle::SunburnBikini => Some((OV_TAN_MALE_SUNBURN_UP, OV_TAN_MALE_SUNBURN_LO)),
             }
         } else {
@@ -1477,8 +1596,10 @@ unsafe extern "system" fn hook_pack_mode4_overlays(
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
                 .is_ok()
             {
+                let mask_h = unsafe { (entry as *const u32).read_unaligned() };
+                let op = unsafe { (entry.add(0x10) as *const f32).read_unaligned() };
                 tracing::info!(
-                    "vi_body [skinov-tan-tune]: slot={} tone={tone_hash:#010x} base=[{:.3},{:.3},{:.3}] kind={kind} delta=[{d0:.3},{d1:.3},{d2:.3}]->[{:.3},{:.3},{:.3}]",
+                    "vi_body [skinov-tan-tune]: slot={} tone={tone_hash:#010x} base=[{:.3},{:.3},{:.3}] kind={kind} mask_h={mask_h:#x} op={op:.2} delta=[{d0:.3},{d1:.3},{d2:.3}]->[{:.3},{:.3},{:.3}]",
                     slot.display_name(),
                     base_chromo[0],
                     base_chromo[1],
@@ -3538,13 +3659,32 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
     };
     let details = desired_details(slot);
     let want_alb = details.eye_color.albedo_hash();
-    if want_alb == 0 || out_pair.is_null() || !is_valid_ptr(drawable) || !is_valid_ptr(comp_tex_data) {
+    if out_pair.is_null() || !is_valid_ptr(drawable) || !is_valid_ptr(comp_tex_data) {
+        return ret;
+    }
+
+    // If EyeColor returned to Default, clear any previously set `skip_bind_flag` (`0x14557A650`
+    // never resets `[comp_tex_data + comp_idx*4 + 0x128]` back to 0 on its own).
+    if want_alb == 0 {
+        if let Some(prev_comp) = take_eye_skip_bind_comp(draw_handler) {
+            if let Some(var_comp_data) = unsafe { rd::<usize>(draw_handler + rva::DRAW_HANDLER_VAR_COMP_OFF) } {
+                if is_valid_ptr(var_comp_data) {
+                    let comp_count = unsafe { rd::<u32>(var_comp_data + 0x1C) }.unwrap_or(0).min(64);
+                    if prev_comp < comp_count {
+                        unsafe {
+                            let skip_ptr = (comp_tex_data + (prev_comp as usize) * 4 + 0x128) as *mut u32;
+                            std::ptr::write_unaligned(skip_ptr, 0);
+                        }
+                    }
+                }
+            }
+        }
         return ret;
     }
 
     // Verify this exact `comp_idx` is the eye component carrying our substituted albedo hash
     // (`0x1452D1B0B..0x1452D1B20`).
-    let Some(var_comp_data) = (unsafe { rd::<usize>(draw_handler + 0x150) }) else {
+    let Some(var_comp_data) = (unsafe { rd::<usize>(draw_handler + rva::DRAW_HANDLER_VAR_COMP_OFF) }) else {
         return ret;
     };
     if !is_valid_ptr(var_comp_data) {
@@ -3648,6 +3788,14 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
     const PARAM_DIFFUSETEX: u32 = 0xC8E8_C282;
     let bind_sg_tex: unsafe extern "win64" fn(u64, usize, u32) =
         unsafe { std::mem::transmute(b + rva::RVA_BIND_SG_TEX_PARAM) };
+    if let Some(prev_comp) = record_eye_skip_bind_comp(draw_handler, comp_idx) {
+        if prev_comp < comp_count.min(64) {
+            unsafe {
+                let prev_ptr = (comp_tex_data + (prev_comp as usize) * 4 + 0x128) as *mut u32;
+                std::ptr::write_unaligned(prev_ptr, 0);
+            }
+        }
+    }
     unsafe {
         bind_sg_tex(tex_entry, final_sg, PARAM_DIFFUSETEX);
         let skip_ptr = (comp_tex_data + (comp_idx as usize) * 4 + 0x128) as *mut u32;
@@ -3671,6 +3819,94 @@ unsafe extern "win64" fn hook_maybe_clone_sg(
     }
 
     ret
+}
+
+// --- Hook 18: GetHairCutMask (`0x0556_7FB0`) ---
+// Sole caller `0x1403B13E7` right before `SubmitPedStrandHair` (`0x142BD4010`).
+// Populates the 256-bit (`[u32; 8]`) strand-hair region cut mask copied into `[gpu_ped_hair + 0x10]`
+// and evaluated per-strand in `smh_gen_*CS_InterpolateStrands` (bit = 1 -> 100% culled on GPU).
+// For tracked male story peds (Jason), ORs `UPPER_CHEST_HAIR_MASK` and/or `UPPER_ARM_HAIR_MASK`
+// ONLY on the `SLOT_BODYUPPERS` component, leaving Head, Beard, Brows, Armpit (`188,228..=230`),
+// Pubic, and Leg Hair (`SLOT_BODYLOWERS`) completely untouched.
+unsafe extern "win64" fn hook_get_hair_cut_mask(
+    var_comp_data: usize,
+    out_mask: *mut [u32; 8],
+    lod_level: u32,
+    comp_idx: u32,
+) {
+    let orig_addr = ORIG_GET_HAIR_CUT_MASK.load(Ordering::Acquire);
+    if orig_addr == 0 {
+        return;
+    }
+    let orig: unsafe extern "win64" fn(usize, *mut [u32; 8], u32, u32) =
+        unsafe { std::mem::transmute(orig_addr) };
+    unsafe { orig(var_comp_data, out_mask, lod_level, comp_idx) };
+
+    if out_mask.is_null() {
+        return;
+    }
+    let Some(slot) = lookup_hair_tracked_slot(var_comp_data) else {
+        return;
+    };
+    if !slot.is_male() {
+        return;
+    }
+    let details = desired_details(slot);
+    let hide_chest = details.chest_hair_removed;
+    let hide_arm = details.arm_hair_removed;
+    if !hide_chest && !hide_arm {
+        return;
+    }
+
+    let comp_count = unsafe { rd::<u32>(var_comp_data + 0x1C) }.unwrap_or(0);
+    if comp_idx >= comp_count {
+        return;
+    }
+    let Some(comp_arr) = (unsafe { rd::<usize>(var_comp_data + 0x20) }) else {
+        return;
+    };
+    if !is_valid_ptr(comp_arr) {
+        return;
+    }
+    let entry = comp_arr + (comp_idx as usize) * 0x110;
+    let item_hash = unsafe { rd::<u32>(entry + 0x10) }.unwrap_or(0);
+    let piece_cat = unsafe { rd::<u32>(entry + 0x1C) }.unwrap_or(0);
+    let is_upper = piece_cat == SLOT_BODYUPPERS
+        || piece_cat == SLOT_CHEST_HAIR
+        || piece_cat == SLOT_FULL_BODY_HAIR
+        || rva::JASON_BODYUPPERS.contains(&item_hash);
+    if !is_upper {
+        return;
+    }
+
+    unsafe {
+        let m = &mut *out_mask;
+        apply_upper_hair_region_masks(m, hide_chest, hide_arm);
+    }
+
+    if LOG_HAIR_CUT_MASK_BUDGET
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+        .is_ok()
+    {
+        tracing::info!(
+            "vi_body [hair_cut_mask]: slot={} comp={comp_idx} cat={piece_cat:#010x} item={item_hash:#010x} hide_chest={hide_chest} hide_arm={hide_arm}",
+            slot.display_name(),
+        );
+    }
+}
+
+#[inline]
+fn apply_upper_hair_region_masks(mask: &mut [u32; 8], hide_chest: bool, hide_arm: bool) {
+    if hide_chest {
+        for i in 0..8 {
+            mask[i] |= UPPER_CHEST_HAIR_MASK[i];
+        }
+    }
+    if hide_arm {
+        for i in 0..8 {
+            mask[i] |= UPPER_ARM_HAIR_MASK[i];
+        }
+    }
 }
 
 /// Installs all verified Stage 2 skin-overlay, sweat, strand-hair, and head/eye asset hooks.
@@ -3829,6 +4065,13 @@ pub fn install(base: usize) {
             hook_maybe_clone_sg as *const () as usize,
             &ORIG_MAYBE_CLONE_SG,
             "MaybeCloneSG",
+        ),
+        (
+            rva::RVA_GET_HAIR_CUT_MASK,
+            rva::ENTRY_GET_HAIR_CUT_MASK,
+            hook_get_hair_cut_mask as *const () as usize,
+            &ORIG_GET_HAIR_CUT_MASK,
+            "GetHairCutMask",
         ),
     ];
 
@@ -4123,15 +4366,85 @@ mod tests {
             );
         }
 
-        // Exact male upper/lower verification
+        // Exact male upper/lower verification against decoded `1b894000.pso` hashes
         let mut d = BodyDetails::default();
         d.tanlines = 0.75;
         d.tanlines_style = TanlinesStyle::Bikini;
         let n = collect_active_overlays(d, true, 0, &mut out);
         assert_eq!(&out[..n], &[(OV_TAN_MALE_SHIRTLESS_UP, 75), (OV_TAN_MALE_TRUNKS_LO, 75)]);
 
+        d.tanlines_style = TanlinesStyle::HalterBikini;
+        let n = collect_active_overlays(d, true, 0, &mut out);
+        assert_eq!(&out[..n], &[(OV_TAN_MALE_SHIRTLESS_UP, 75), (OV_TAN_MALE_BOARDSHORTS_LO, 75)]);
+
+        d.tanlines_style = TanlinesStyle::TankShorts;
+        let n = collect_active_overlays(d, true, 0, &mut out);
+        assert_eq!(&out[..n], &[(OV_TAN_TANK_UP, 75), (OV_TAN_SHORTS_LO, 75)]);
+
+        d.tanlines_style = TanlinesStyle::CropBikini;
+        let n = collect_active_overlays(d, true, 0, &mut out);
+        assert_eq!(&out[..n], &[(OV_TAN_MALE_TSHIRT_UP, 75), (OV_TAN_SHORTS_LO, 75)]);
+        assert!(!out[..n].iter().any(|&(h, _)| h == OV_TAN_BIKINI_LO));
+
         d.tanlines_style = TanlinesStyle::SunburnBikini;
         let n = collect_active_overlays(d, true, 0, &mut out);
         assert_eq!(&out[..n], &[(OV_TAN_MALE_SUNBURN_UP, 75), (OV_TAN_MALE_SUNBURN_LO, 75)]);
+    }
+
+    #[test]
+    fn dark_skin_tanline_delta_preserves_eumelanin_and_boosts_melanin_contrast() {
+        // Light/medium tones stay identical to verified Mandy/Vicky calibration.
+        let mandy = tanline_delta_for_base([0.115, 0.000, 0.130]);
+        assert!((mandy[0] - 0.070).abs() < 1e-4);
+        assert!(mandy[1].abs() < 1e-4);
+        assert!((mandy[2] - 0.015).abs() < 1e-4);
+
+        let vicky = tanline_delta_for_base([0.169, 1.000, 0.002]);
+        assert!((vicky[0] - 0.082).abs() < 1e-4);
+        assert!((vicky[1] - (-1.000)).abs() < 1e-4);
+        assert!((vicky[2] - 0.080).abs() < 1e-4);
+
+        // Rich Brown (`0x51c1962b` `[0.391, 0.350, 0.000]`) must NOT strip blend to 0 (which
+        // lightens dark skin) and must add strong positive melanin contrast (+0.15..+0.20).
+        let rich_brown = tanline_delta_for_base([0.391, 0.350, 0.000]);
+        assert!(rich_brown[0] >= 0.15, "rich brown d_mel too weak: {:?}", rich_brown);
+        assert!(rich_brown[1] >= -0.05, "rich brown d_blend must not lighten dark skin: {:?}", rich_brown);
+        assert!(0.391 + rich_brown[0] <= 0.95);
+    }
+
+    #[test]
+    fn chest_and_arm_hair_region_masks_are_disjoint_and_preserve_armpits() {
+        // Chest and arm masks must have zero overlapping bits.
+        for i in 0..8 {
+            assert_eq!(
+                UPPER_CHEST_HAIR_MASK[i] & UPPER_ARM_HAIR_MASK[i],
+                0,
+                "word {i} overlaps between chest and arm hair masks"
+            );
+        }
+        // Neither chest nor arm mask may touch armpit hair bits [188, 228, 229, 230].
+        let armpit_mask = build_hair_region_mask(&[188, 228, 229, 230]);
+        for i in 0..8 {
+            assert_eq!(UPPER_CHEST_HAIR_MASK[i] & armpit_mask[i], 0);
+            assert_eq!(UPPER_ARM_HAIR_MASK[i] & armpit_mask[i], 0);
+        }
+        // All Jason stock `chesthairfull_mr1_003` chest & arm bits must be covered cleanly.
+        let mut only_arms_hidden = [0u32; 8];
+        apply_upper_hair_region_masks(&mut only_arms_hidden, false, true);
+        for &b in &[149u8, 150, 152, 164, 165, 166, 167, 168, 169, 178, 189, 190, 192, 204, 205, 206, 207, 208, 209, 218] {
+            assert_ne!(only_arms_hidden[(b >> 5) as usize] & (1u32 << (b & 31)), 0);
+        }
+        for &b in &[2u8, 10, 20, 35, 57] {
+            assert_eq!(only_arms_hidden[(b >> 5) as usize] & (1u32 << (b & 31)), 0);
+        }
+
+        let mut only_chest_hidden = [0u32; 8];
+        apply_upper_hair_region_masks(&mut only_chest_hidden, true, false);
+        for &b in &[2u8, 10, 20, 35, 57] {
+            assert_ne!(only_chest_hidden[(b >> 5) as usize] & (1u32 << (b & 31)), 0);
+        }
+        for &b in &[149u8, 166, 189, 206] {
+            assert_eq!(only_chest_hidden[(b >> 5) as usize] & (1u32 << (b & 31)), 0);
+        }
     }
 }

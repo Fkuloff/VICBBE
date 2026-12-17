@@ -1998,14 +1998,27 @@ fn populate_from_item_store(
     }
 
     // 11. Jason Male-only 3D Strand Body Hair (Chest, Leg, Full Body — strictly `hm && !hf` so
-    //     Lucia's pubic hair `0xA228_CC57` stays completely untouched!).
+    //     Lucia's pubic hair `0xA228_CC57` stays completely untouched! Skips abstract parent
+    //     templates like `0xE1E7_FB6D` that fail `req_add`!).
     for &(sl, cat, prefix) in &[
         (SLOT_CHEST_HAIR, GroomCategory::ChestHair, "Chest Hair"),
         (SLOT_LEG_HAIR, GroomCategory::LegHair, "Leg Hair"),
         (SLOT_FULL_BODY_HAIR, GroomCategory::FullBodyHair, "Body Hair"),
     ] {
         if let Some(ids) = bucket.get(&sl) {
+            let mut slot_parents: HashSet<u32> = HashSet::new();
             for &id in ids {
+                if let Some(def) = item_def_ptr(id) {
+                    let par = unsafe { rd::<u32>(def + 0x04) }.unwrap_or(0);
+                    if par != 0 && par != id {
+                        slot_parents.insert(par);
+                    }
+                }
+            }
+            for &id in ids {
+                if slot_parents.contains(&id) {
+                    continue;
+                }
                 let Some(var) = resolve_valid_variant(id, BASE_VARIANT) else {
                     continue;
                 };
@@ -3007,7 +3020,14 @@ fn sync_all_from_worn(st: &mut HairMakeupState, worn: &[WornPiece], allow_prepen
     sync_single_slot(st, GroomCategory::TeethGrills, worn, &[SLOT_TEETH_GRILLS], false);
     sync_single_slot(st, GroomCategory::SkinTone, worn, &[SLOT_SKINTONE], false);
     if st.active_is_male {
-        sync_single_slot(st, GroomCategory::ChestHair, worn, &[SLOT_CHEST_HAIR], allow_prepends);
+        if body_details::desired_details(CharacterSlot::Jason).chest_hair_removed {
+            // Chest hair is hidden via `GetHairCutMask` even if `ITEM_MR1_CHEST_HAIR_STOCK` is
+            // worn underneath to supply independent Arm Hair — always display `"None"` here.
+            st.prepends.remove(&GroomCategory::ChestHair);
+            set_idx(st, GroomCategory::ChestHair, 0);
+        } else {
+            sync_single_slot(st, GroomCategory::ChestHair, worn, &[SLOT_CHEST_HAIR], allow_prepends);
+        }
         sync_single_slot(st, GroomCategory::LegHair, worn, &[SLOT_LEG_HAIR], allow_prepends);
         sync_single_slot(st, GroomCategory::FullBodyHair, worn, &[SLOT_FULL_BODY_HAIR], allow_prepends);
     }
@@ -3096,7 +3116,7 @@ pub fn format_label(cat: GroomCategory) -> String {
         GroomCategory::PiercingsBrowL => "Eyebrow Piercing (L)",
         GroomCategory::PiercingsBrowR => "Eyebrow Piercing (R)",
         GroomCategory::TeethGrills => "Teeth / Grills",
-        GroomCategory::ChestHair => "Chest & Arm Hair",
+        GroomCategory::ChestHair => "Chest Hair",
         GroomCategory::LegHair => "Leg Hair",
         GroomCategory::FullBodyHair => "Full Body Hair",
         GroomCategory::TattooHead => "Head / Neck Tattoo",
@@ -4028,7 +4048,21 @@ pub fn tick(now_ms: u64) {
         }
 
         if let Some(opt) = &opt_opt {
+            // When setting `Chest Hair = None` while `Arm Hair = On`, keep/equip Jason's stock
+            // `0xB202_4167` (`chesthairfull_mr1_003`) as the arm-hair carrier so `hook_get_hair_cut_mask`
+            // hides 100% of chest strands while leaving native 3D arm hair visible.
+            let keep_arm_carrier = cat == GroomCategory::ChestHair
+                && opt.item == 0
+                && char_slot.is_male()
+                && !body_details::desired_details(*char_slot).arm_hair_removed;
+            let arm_carrier = body_details::ITEM_MR1_CHEST_HAIR_STOCK;
             for p in &cur {
+                if keep_arm_carrier && p.slot == SLOT_CHEST_HAIR && p.item == arm_carrier {
+                    continue;
+                }
+                if keep_arm_carrier && p.slot == SLOT_CHEST_HAIR_COLOR {
+                    continue;
+                }
                 let matches_zone = if is_tattoo_category(cat) {
                     tattoo_items_to_clear.contains(&p.item) || slots_to_clear.contains(&p.slot)
                 } else {
@@ -4046,6 +4080,9 @@ pub fn tick(now_ms: u64) {
             // before the prior async compose finished committing into `CPedVariation`.
             if let Some((prev_ids, _)) = &prev_applied {
                 for &pit in prev_ids {
+                    if keep_arm_carrier && pit == arm_carrier {
+                        continue;
+                    }
                     if pit != 0
                         && !opt.leaf_pieces.iter().any(|&(it, _, _)| it == pit)
                         && removed_items.insert(pit)
@@ -4057,6 +4094,16 @@ pub fn tick(now_ms: u64) {
                         });
                     }
                 }
+            }
+            if keep_arm_carrier
+                && !cur.iter().any(|p| p.slot == SLOT_CHEST_HAIR && p.item == arm_carrier)
+                && wardrobe_naked::item_def_exists(arm_carrier)
+            {
+                steps.push(Step {
+                    item: arm_carrier,
+                    variant: BASE_VARIANT,
+                    add: true,
+                });
             }
             if opt.item != 0 {
                 // CRITICAL FIX: use `!opt.leaf_pieces.is_empty()` (NOT `len() > 1`) so 1-piece

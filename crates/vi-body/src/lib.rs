@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::Instant;
 
-use body_core::{BodyDetails, BodyPreset, CharacterSlot, EyeColor, LipSculpt};
+use body_core::{BodyDetails, BodyPreset, CharacterSlot, LipSculpt};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct AppliedPedState {
@@ -161,23 +161,36 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
         let mut live_keys: Vec<(usize, u32)> = Vec::with_capacity(live_peds.len());
         let applied_map = APPLIED_PEDS.get_or_init(|| Mutex::new(HashMap::new()));
 
-        // Refresh lock-free tracked `CPedDrawHandler*` table for `hook_maybe_clone_sg` BEFORE any
-        // ped composer requests run so custom `EyeColor` shader-group cloning is ready immediately.
+        // Refresh lock-free tracked `CPedDrawHandler*` (`[ped + 0x28]`) and `var_comp_data*`
+        // (`[draw_handler + 0x150]`) tables BEFORE any ped composer requests run so custom
+        // `EyeColor` shader-group cloning (`hook_maybe_clone_sg`) and independent Chest/Arm Hair
+        // GPU region masking (`hook_get_hair_cut_mask`) are ready immediately.
         let mut eye_handlers: Vec<(CharacterSlot, usize)> = Vec::new();
+        let mut hair_comp_data: Vec<(CharacterSlot, usize)> = Vec::new();
         for row in &live_peds {
             if let Some(slot) = row.story_slot {
                 let is_player = player == Some(row.ped);
                 let eligible = is_player || player_slot == Some(slot) || state::apply_to_npcs();
-                if eligible && !matches!(body_details::desired_details(slot).eye_color, EyeColor::Default) {
-                    if let Some(dh) = unsafe { rva::rd::<usize>(row.ped + 0x48) } {
-                        if rva::is_valid_ptr(dh) && !eye_handlers.iter().any(|&(_, h)| h == dh) {
-                            eye_handlers.push((slot, dh));
+                if eligible {
+                    if let Some(dh) = unsafe { rva::rd::<usize>(row.ped + rva::ENT_DRAW_HANDLER_OFF) } {
+                        if rva::is_valid_ptr(dh) {
+                            if !eye_handlers.iter().any(|&(_, h)| h == dh) {
+                                eye_handlers.push((slot, dh));
+                            }
+                            if let Some(vcd) = unsafe { rva::rd::<usize>(dh + rva::DRAW_HANDLER_VAR_COMP_OFF) } {
+                                if rva::is_valid_ptr(vcd)
+                                    && !hair_comp_data.iter().any(|&(_, p)| p == vcd)
+                                {
+                                    hair_comp_data.push((slot, vcd));
+                                }
+                            }
                         }
                     }
                 }
             }
         }
         body_details::refresh_eye_tracked_handlers(&eye_handlers);
+        body_details::refresh_hair_tracked_comp_data(&hair_comp_data);
 
         let mut ambient_logged = 0u32;
         for row in &live_peds {
@@ -326,6 +339,7 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                 let check_bodyhair = ped_settled
                     && slot.is_male()
                     && (want_details.chest_hair_removed
+                        || want_details.arm_hair_removed
                         || want_details.leg_hair_removed
                         || want_details.full_body_hair_removed)
                     && !hair_makeup::has_pending_bodyhair_apply()
@@ -349,22 +363,35 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                             false
                         };
                         let bh_chg = if check_bodyhair {
-                            cur_worn.iter().any(|p| {
-                                (want_details.chest_hair_removed
-                                    && matches!(
+                            let need_strip_both_upper = want_details.chest_hair_removed
+                                && want_details.arm_hair_removed
+                                && cur_worn.iter().any(|p| {
+                                    matches!(
                                         p.slot,
                                         body_details::SLOT_CHEST_HAIR
                                             | body_details::SLOT_CHEST_HAIR_COLOR
+                                    )
+                                });
+                            let need_arm_carrier = want_details.chest_hair_removed
+                                && !want_details.arm_hair_removed
+                                && !cur_worn.iter().any(|p| {
+                                    p.slot == body_details::SLOT_CHEST_HAIR
+                                        && p.item == body_details::ITEM_MR1_CHEST_HAIR_STOCK
+                                })
+                                && wardrobe_naked::item_def_exists(
+                                    body_details::ITEM_MR1_CHEST_HAIR_STOCK,
+                                );
+                            let need_strip_other = cur_worn.iter().any(|p| {
+                                (want_details.leg_hair_removed
+                                    && matches!(
+                                        p.slot,
+                                        body_details::SLOT_LEG_HAIR
+                                            | body_details::SLOT_LEG_HAIR_COLOR
                                     ))
-                                    || (want_details.leg_hair_removed
-                                        && matches!(
-                                            p.slot,
-                                            body_details::SLOT_LEG_HAIR
-                                                | body_details::SLOT_LEG_HAIR_COLOR
-                                        ))
                                     || (want_details.full_body_hair_removed
                                         && p.slot == body_details::SLOT_FULL_BODY_HAIR)
-                            })
+                            });
+                            need_strip_both_upper || need_arm_carrier || need_strip_other
                         } else {
                             false
                         };

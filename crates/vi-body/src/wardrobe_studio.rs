@@ -31,6 +31,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
+use crate::body_details;
 use crate::detour;
 use crate::face_lips;
 use crate::hair_makeup::{self, GroomCategory};
@@ -222,6 +223,7 @@ enum WardrobeRowKind {
     PubicHairColor,
     ArmpitHairStyle,
     ArmpitHairColor,
+    ArmHair,
     RemoveAllBodyHair,
     Uncapped,
     DeleteCustomPreset,
@@ -440,6 +442,7 @@ const MALE_ROWS: &[WardrobeRowKind] = &[
     WardrobeRowKind::ArmpitHairStyle,
     WardrobeRowKind::ArmpitHairColor,
     WardrobeRowKind::Groom(GroomCategory::ChestHair),
+    WardrobeRowKind::ArmHair,
     WardrobeRowKind::Groom(GroomCategory::LegHair),
     WardrobeRowKind::Groom(GroomCategory::FullBodyHair),
     WardrobeRowKind::RemoveAllBodyHair,
@@ -2766,6 +2769,12 @@ fn format_row_label(row: WardrobeRowKind, view: &LabelView, draft: &BodyPreset) 
         WardrobeRowKind::ArmpitHairColor => {
             format!("Armpit Hair Color: {} (L/R)", draft.details.armpit_hair_color.label())
         }
+        WardrobeRowKind::ArmHair => {
+            format!(
+                "Arm Hair: {} (L/R)",
+                if draft.details.arm_hair_removed { "Off (Shaved)" } else { "On" }
+            )
+        }
         WardrobeRowKind::RemoveAllBodyHair => "Remove All Body Hair (Smooth)".to_owned(),
         WardrobeRowKind::Uncapped => {
             format!("Uncapped Limits: {}", if draft.uncapped { "ON (Extreme)" } else { "OFF" })
@@ -3709,11 +3718,13 @@ fn select_row(idx: usize, now_ms: u64) {
             draft.details.armpit_hair_style = ArmpitHairStyle::Shaved;
             if slot.is_male() {
                 draft.details.chest_hair_removed = true;
+                draft.details.arm_hair_removed = true;
                 draft.details.leg_hair_removed = true;
                 draft.details.full_body_hair_removed = true;
                 hair_makeup::clear_all_body_hair(now_ms);
             }
             state::set_ingame_draft(Some((slot, draft)));
+            body_details::update_desired_details();
             if let Ok(mut s) = SESSION.lock() {
                 s.modified_sliders = true;
                 s.dirty_session = true;
@@ -3729,6 +3740,7 @@ fn select_row(idx: usize, now_ms: u64) {
             delete_selected_custom_preset(now_ms);
         }
         WardrobeRowKind::Uncapped
+        | WardrobeRowKind::ArmHair
         | WardrobeRowKind::Groom(_)
         | WardrobeRowKind::HeadEthnicity
         | WardrobeRowKind::BodySkinShade
@@ -3892,6 +3904,7 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
                     _ => {}
                 }
                 state::set_ingame_draft(Some((slot, draft)));
+                body_details::update_desired_details();
                 if let Ok(mut s) = SESSION.lock() {
                     s.modified_sliders = true;
                     s.dirty_session = true;
@@ -4329,6 +4342,14 @@ fn step_row(idx: usize, dir: f32, fine: bool, now_ms: u64) {
                 s.pending_delete_slug = None;
             }
         }
+        WardrobeRowKind::ArmHair => {
+            draft.details.arm_hair_removed = !draft.details.arm_hair_removed;
+            if let Ok(mut s) = SESSION.lock() {
+                s.modified_sliders = true;
+                s.dirty_session = true;
+                s.pending_delete_slug = None;
+            }
+        }
         WardrobeRowKind::Uncapped => {
             draft.uncapped = !draft.uncapped;
             if let Ok(mut s) = SESSION.lock() {
@@ -4434,6 +4455,7 @@ fn reset_single_row(idx: usize, now_ms: u64) {
                     _ => {}
                 }
                 state::set_ingame_draft(Some((slot, draft)));
+                body_details::update_desired_details();
                 if let Ok(mut s) = SESSION.lock() {
                     s.modified_sliders = true;
                     s.dirty_session = true;
@@ -4495,6 +4517,7 @@ fn reset_single_row(idx: usize, now_ms: u64) {
         WardrobeRowKind::PubicHairColor => draft.details.pubic_hair_color = HairColorChoice::MatchHead,
         WardrobeRowKind::ArmpitHairStyle => draft.details.armpit_hair_style = ArmpitHairStyle::Default,
         WardrobeRowKind::ArmpitHairColor => draft.details.armpit_hair_color = HairColorChoice::MatchHead,
+        WardrobeRowKind::ArmHair => draft.details.arm_hair_removed = false,
         WardrobeRowKind::Uncapped => draft.uncapped = false,
         _ => return,
     }
@@ -6105,6 +6128,7 @@ mod tests {
                         | WardrobeRowKind::Groom(GroomCategory::FacialHair)
                         | WardrobeRowKind::Groom(GroomCategory::FacialHairColor)
                         | WardrobeRowKind::Groom(GroomCategory::ChestHair)
+                        | WardrobeRowKind::ArmHair
                         | WardrobeRowKind::Groom(GroomCategory::LegHair)
                         | WardrobeRowKind::Groom(GroomCategory::FullBodyHair)
                 ),

@@ -209,6 +209,16 @@ pub const RVA_CLONE_SHADER_GROUP: usize = 0x04F9_6310;
 pub const RVA_IS_TEX_RESIDENT: usize = 0x04DA_14A0;
 pub const RVA_BIND_SG_TEX_PARAM: usize = 0x0516_0E40;
 
+/// Verified 1.0.2.1 per-component strand-hair 256-bit region cut-mask builder (`0x145567FB0`,
+/// sole caller `0x1403B13E7` right before `SubmitPedStrandHair` `0x142BD4010`; 17-byte RIP-free
+/// prologue). Setting region bits to `1` causes `smh_gen_*CS_InterpolateStrands` on GPU to cull
+/// only those subgroups (enabling independent Chest Hair vs Arm Hair on `SLOT_BODYUPPERS`).
+pub const RVA_GET_HAIR_CUT_MASK: usize = 0x0556_7FB0;
+pub const ENTRY_GET_HAIR_CUT_MASK: &[u8] = &[
+    0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x41, 0x10, 0x45, 0x89, 0xC9, 0x49, 0xC1, 0xE1,
+    0x04,
+];
+
 // --- Direct game calls ---
 pub const RVA_GET_ENT_TBL: usize = 0x04D9_FA40;
 pub const RVA_EXPR_COMP_IDX: usize = 0x0ABC_3B18;
@@ -325,6 +335,10 @@ pub const JASON_BODYUPPERS: &[u32] = &[0x3799_C88D, 0xB9BA_B173, 0x2DFA_D671];
 pub const JASON_BODYLOWERS: &[u32] = &[0xA653_999B, 0x2578_9079, 0x6D06_9BF3, 0xE13A_2B84];
 
 pub const ENT_MODEL_INFO_OFF: usize = 0x20;
+/// `CEntity::m_pDrawHandler` (`CPedDrawHandler*`, verified at `0x144F40072` & `0x140A30683`).
+pub const ENT_DRAW_HANDLER_OFF: usize = 0x28;
+/// `CPedDrawHandler::GetStrandHairData()` (`vtable[+0x118]` `0x145177610`: `mov rax, [rcx+0x150]; ret`).
+pub const DRAW_HANDLER_VAR_COMP_OFF: usize = 0x150;
 pub const ENT_KIND_OFF: usize = 0x30;
 pub const ENT_FLAGS_OFF: usize = 0x34;
 pub const ENT_RIGHT_OFF: usize = 0x40;

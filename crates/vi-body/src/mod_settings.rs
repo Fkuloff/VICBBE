@@ -424,6 +424,25 @@ extern "C" fn set_armpit_color(i: usize) {
     }
 }
 
+extern "C" fn values_body_hair_toggle(ctx: *mut c_void, push: CValuesPush) {
+    push_str(ctx, push, "On");
+    push_str(ctx, push, "Off (Shaved)");
+}
+extern "C" fn get_chest_hair_toggle() -> usize {
+    if current_draft_for_sculpt().details.chest_hair_removed { 1 } else { 0 }
+}
+extern "C" fn set_chest_hair_toggle(i: usize) {
+    let removed = i != 0;
+    update_sculpt_draft(|p| p.details.chest_hair_removed = removed);
+}
+extern "C" fn get_arm_hair_toggle() -> usize {
+    if current_draft_for_sculpt().details.arm_hair_removed { 1 } else { 0 }
+}
+extern "C" fn set_arm_hair_toggle(i: usize) {
+    let removed = i != 0;
+    update_sculpt_draft(|p| p.details.arm_hair_removed = removed);
+}
+
 macro_rules! def_morph_slider {
     ($get:ident, $set:ident, $id:literal) => {
         extern "C" fn $get() -> usize {
@@ -658,6 +677,8 @@ pub fn register_all() {
     sdk::register_choice(g5, "vi_body.pubic_color", "Pubic Hair Color", "native in-game hair colour set override for pubic hair.", values_hair_color, get_pubic_color, set_pubic_color);
     sdk::register_choice(g5, "vi_body.armpit_style", "Armpit Hair Style", "Native 3D strand armpit hair density (Default, Shaved, Stubble, Light, Regular, Thick).", values_armpit_style, get_armpit_style, set_armpit_style);
     sdk::register_choice(g5, "vi_body.armpit_color", "Armpit Hair Color", "native in-game hair colour set override for armpit hair.", values_hair_color, get_armpit_color, set_armpit_color);
+    sdk::register_choice(g5, "vi_body.chest_hair", "Jason Chest Hair", "Show or hide Jason's 3D chest hair independently of arm hair.", values_body_hair_toggle, get_chest_hair_toggle, set_chest_hair_toggle);
+    sdk::register_choice(g5, "vi_body.arm_hair", "Jason Arm Hair", "Show or hide Jason's 3D arm hair independently of chest hair.", values_body_hair_toggle, get_arm_hair_toggle, set_arm_hair_toggle);
 
     // Tab 6: VI OBody (Real-Time NPC Switcher & Optional World Auto-Distribution)
     let g6 = "OBody: NPC Switcher";
