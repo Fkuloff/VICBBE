@@ -87,11 +87,11 @@ jobs:
           } else {
             if ($notesFile) {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Barber Shop & Non-Wardrobe Shop Fix" `
+                --title "VICBBE $tag — VI OBody Overhaul & Make NPC Naked Toggle" `
                 --notes-file $notesFile
             } else {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Barber Shop & Non-Wardrobe Shop Fix" `
+                --title "VICBBE $tag — VI OBody Overhaul & Make NPC Naked Toggle" `
                 --notes "VICBBE $tag"
             }
           }
