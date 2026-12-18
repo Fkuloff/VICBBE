@@ -87,11 +87,11 @@ jobs:
           } else {
             if ($notesFile) {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Eye Color Fix, Separate Chest/Arm Hair, Male Makeup & Tanlines" `
+                --title "VICBBE $tag — Wardrobe Outfit Save Fix & Grooming/Skin Tone Persistence" `
                 --notes-file $notesFile
             } else {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Eye Color Fix, Separate Chest/Arm Hair, Male Makeup & Tanlines" `
+                --title "VICBBE $tag — Wardrobe Outfit Save Fix & Grooming/Skin Tone Persistence" `
                 --notes "VICBBE $tag"
             }
           }

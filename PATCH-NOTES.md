@@ -1,3 +1,14 @@
+## VICBBE v1.4.4 — Wardrobe Outfit Save Fix & Grooming/Skin Tone Persistence
+
+- **Fixed Safehouse Wardrobe Outfit Saving Locked (`"Current outfit can't be saved"` / Padlock `🔒`, Fixes `bbc-mods#62`):**
+  - Separated the injected `OUTFITS -> Naked` (`0xBEBE_90A0`) node onto its own dedicated standard-clothing (`0x04D4_C7F4`) non-worn item buffer instead of sharing `Body Studio`'s multi-tab clothing & accessory pool.
+  - Hooked `GET_CATALOG_ITEMS` (`0x143E9B7A0`) and `GET_CATALOG_ITEMS_BY_HASH` (`0x143E9BF10`) to live-filter `OUTFITS -> Naked` against all currently worn pieces/variants on both the player ped and Wardrobe preview clone, preventing `08d17348` (`FN_806c52` / `FN_806c1c`) from false-locking `Current Outfit` when wearing tops, bottoms, shoes, or accessories (hats, glasses, necklaces, earrings, watches, bracelets) on both Jason and Lucia.
+- **Fixed Grooming & Skin Tone Persistence Across Wardrobe Edits & Save/Load:**
+  - Restricted Body Studio `put_pieces_atomic` writes during active Safehouse Wardrobe sessions strictly to the onscreen Wardrobe preview clone ped (`ped != player_ped`), syncing committed edits to `player_ped` cleanly on Wardrobe exit so `ShopController` / `OUTFIT_TBL` stays in sync when saving outfits.
+  - Added `IsBodySlot` (`0x1411D6060`) Wardrobe grooming guard & post-Wardrobe sync so hair, Clean Shaven, makeup, and skin tone stay persistent across clothing changes and save/load transitions.
+
+---
+
 ## VICBBE v1.4.3 — Eye Color Fix, Separate Chest/Arm Hair, Male Makeup & Grooming, Skin Tone Persistence & Tanlines
 
 - **Fixed Eye Color Swapping (Procedural Eye Override + Variation Cache Bypass):**
