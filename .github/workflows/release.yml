@@ -87,11 +87,11 @@ jobs:
           } else {
             if ($notesFile) {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Persistent Piercings, Tattoos, Hair & Accessories" `
+                --title "VICBBE $tag — Character Swap, Nine Body Studio Categories & Appearance Fixes" `
                 --notes-file $notesFile
             } else {
               gh release create $tag @assets `
-                --title "VICBBE $tag — Persistent Piercings, Tattoos, Hair & Accessories" `
+                --title "VICBBE $tag — Character Swap, Nine Body Studio Categories & Appearance Fixes" `
                 --notes "VICBBE $tag"
             }
           }

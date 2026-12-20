@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide, Face/Hair/Makeup Studio & Naked Wardrobe for an Xbox title
 
-**`v1.4.3`** — Supports **Lucia, Mandy, Vicki, Jason, and all Female World NPCs via VI OBody** with strict male/female preset & slider isolation, **Full Hair/Makeup/Facepaint/Tattoos/Piercings/Grillz/Ethnicity/Skin Shade/Eye Color Studio**, **Native Salon Zoom Camera**, **Independent Face & Body Presets**, **Jason & Lucia Bodybuilder Lv5**, **Native Body Sweat & Body Oil**, and **3D Pubic/Armpit Hair**.
+**v1.5.0** adds **Character Swap**, nine categories and live appearance improvements for Lucia, Mandy, Vicki and Jason. See the [release notes](PATCH-NOTES.md) for details.
 
 Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, compatible with **BBC Mods** and **VISF**).
 
@@ -10,6 +10,29 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 ---
 
 ## Features
+
+### Body Studio categories
+
+Use **Character Swap** to mix compatible faces, hair and bodies. Each character keeps a separate selection. The wardrobe has nine Body Studio categories.
+
+1. Presets
+2. Character Swap
+3. Face, Skin & Eyes
+4. Hair, Brows & Lashes
+5. Makeup, Lips & Nails
+6. Piercings & Grills
+7. Tattoos
+8. Body Shape & Morphs
+9. Skin Details & Body Hair
+
+### Appearance and preset fixes
+
+- Live clothing previews retain more of your custom appearance. Hair, tattoos, piercings and accessories restore more reliably after outfit changes and reloads.
+- Outfit filtering follows the active character. Mixed clothing and the Naked option coordinate with the bundled wardrobe component.
+- Preset saves, renames and deletes handle conflicts more safely. OBody keeps Back inside its menu, reports save errors and retries when the selected character is ready.
+- Lucia may briefly appear without hair when leaving the wardrobe. Jason's new hairstyle may still appear a moment late.
+
+### Features in the wardrobe
 
 1. **Native In-Game `WARDROBE → BODY STUDIO` Tab** (`mods/vi_body.dll`)
    - Live real-time body sculpting & preset switching directly inside the game's Safehouse Wardrobe (keyboard, mouse, Xbox & DualSense controllers — instant in-place live text & 3D body updates on Left/Right without losing slider focus).
@@ -30,8 +53,8 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
    - Drag & drop (or browse) **any Skyrim CBBE / 3BA / BHUNP / UNP / HIMBO / OBody `.xml`, Nexus `.zip` archive, `.json`, or preset pack folder** straight into the game!
    - **Additive & non-destructive:** adds new presets alongside your existing installed body types without wiping your library or assignments (only seeds the starter pack if your presets folder is empty).
    - **Live 200 ms hot-reload:** assign gender-matched presets to Lucia, Mandy, Vicky, or Jason in the app and watch them update live in-game without restarting (and newly imported female presets appear live in OBody too).
-5. **Included 12-Preset Starter Pack** (`starter-presets/` — 7 Female + 5 Male)
-   - **Female (Lucia / Mandy / Vicki):** `CBBE Curvy Hourglass`, `Bombshell Voluptuous`, `Fit Fantasy Body v3 - Preset`, `Vicky Custom`, `Fit Athletic Six-Pack`, `Slim Petite`, `Thick & Soft Curves`
+5. **Included 14-Preset Starter Pack** (`starter-presets/` — 9 Female + 5 Male)
+   - **Female (Lucia / Mandy / Vicki):** `CBBE Curvy Hourglass`, `Bombshell Voluptuous`, `Fit Fantasy Body v3 - Preset`, `Vicky Custom`, `Fit Athletic Six-Pack`, `Slim Petite`, `Thick & Soft Curves`, `Lucia Steroid Bodybuilder (Lv5)`, `Female Jacked Bodybuilder`
    - **Male (Jason — WIP):** `Jason Muscular Bulk`, `Jason Shredded Athletic`, `Jason Heavy Brawler`, `Jason Lean Runner`, `Jason Hung Alpha`
 
 ---
@@ -47,14 +70,14 @@ Works on **both VODKA and LARP** (universal plugin DLL — no exe patching, comp
 ## Quick Install
 
 ### Option A: 1-Click via BBC Mod Manager (Recommended)
-Install or update via **[BBC Mod Manager](https://github.com/fxceless/bbc-mods/releases/latest)** — includes `vi_body.dll`, the 12-preset starter pack (7 female + 5 male), and `VI-Body-Preset-Installer.exe`.
+Close the game and open BBC Mod Manager with your existing VODKA or LARP folder selected. With auto-update enabled, the manager checks online and installs the new mod pack. Otherwise, choose **Update Mods**. Check that mod support shows **v0.7.62**. Updating the manager app itself is a separate step. [Get BBC Mod Manager](https://github.com/fxceless/bbc-mods/releases/latest). The mod pack already includes Body Studio, the starter presets and the preset installer.
 
 ### Option B: Manual Install (VODKA or LARP)
-1. Make sure you have the universal BBC Mods loader (`xinput1_4.dll` + `bbc_mods.dll`) installed in your VODKA root (or LARP `bin\`).
-2. Download **`VICBBE-v1.3.0.zip`** from **[Releases](https://github.com/fxceless/VICBBE/releases/latest)** and extract it into your VODKA / LARP folder:
-   - `mods/vi_body.dll`
-   - `mods/body_studio/presets/*.json` (12 starter presets — only copy files you don't already have if upgrading)
-   - `VI-Body-Preset-Installer.exe`
+1. Update the universal BBC Mods loader and wardrobe component to [BBC Mods v0.7.62](https://github.com/fxceless/bbc-mods/releases/tag/v0.7.62) for the full mix-and-match and unequip features.
+2. For standalone installation, download [VICBBE-v1.5.0.zip](https://github.com/fxceless/VICBBE/releases/tag/v1.5.0) and copy the files with the game closed.
+   - Place the plugin at `mods/vi_body.dll` on VODKA or `bin/mods/vi_body.dll` on LARP.
+   - `mods/body_studio/presets/*.json` (14 starter presets — only copy files you don't already have if upgrading)
+   - Put `VI-Body-Preset-Installer.exe` in the launcher folder.
 3. *(Required once for Mandy's chest areolas — needed for both `VICBBE` and `VISF`):* Run **`Mandy-Areola-Patcher.exe`** (or click **Apply Mandy Areola Patch** in BBC Mod Manager).
 4. Launch the game and open **Lucia's or Jason's Safehouse Wardrobe**:
    - **`OUTFITS → Naked`** to preview & equip 100% nude.

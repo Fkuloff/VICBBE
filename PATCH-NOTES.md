@@ -1,3 +1,35 @@
+## VICBBE v1.5.0 — Character Swap, Nine Body Studio Categories & Appearance Fixes
+
+**Character Swap** lets you choose a compatible face, hair and body independently. You can keep a different mix for each character and save the mix with a face preset.
+
+### Nine categories in Body Studio
+
+1. Presets
+2. Character Swap
+3. Face, Skin & Eyes
+4. Hair, Brows & Lashes
+5. Makeup, Lips & Nails
+6. Piercings & Grills
+7. Tattoos
+8. Body Shape & Morphs
+9. Skin Details & Body Hair
+
+### Appearance and presets
+
+- Clothes update as you browse. The preview keeps more of your current look, including the custom face, hair, tattoos and unrelated clothing, during rapid changes.
+- Hair selections, salon changes, tattoos, piercings and accessories restore more reliably across outfit changes and reloads. The active character's appearance stays separate from the other character's settings.
+- Outfit filtering follows the active character. The Naked option coordinates with the wardrobe so the previous outfit does not keep coming back.
+- Body and face presets have safer save, rename and delete handling. A failed rename keeps the original, and name collisions and NPC assignments are handled more carefully.
+- OBody handles Back within its own menu, reports failed saves and retries appearance changes when the target becomes available.
+
+**Known issue.** When leaving the wardrobe, Lucia may briefly appear without hair or Jason's new hairstyle may appear a moment late.
+
+### Updating
+
+For the complete wardrobe changes, use [BBC Mods v0.7.62](https://github.com/fxceless/bbc-mods/releases/tag/v0.7.62) with the game closed. The bundle includes Body Studio v1.5.0, the mixed-outfit fixes and the Mandy and Vicki Outfit Unequip Options. The standalone Body Studio ZIP only updates Body Studio. When updating manually, keep your existing presets.
+
+---
+
 ## VICBBE v1.4.5 — Persistent Piercings, Tattoos, Hair & Accessories Across Outfits and Save Reloads
 
 - **Fixed Body Studio Piercings, Earrings, Tattoos & Hair Resetting on Outfit Switches and Save Reloads:**
