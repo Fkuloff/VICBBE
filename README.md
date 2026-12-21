@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide, Face/Hair/Makeup Studio & Naked Wardrobe for an Xbox title
 
-**Body Studio v1.5.2** reduces wardrobe memory use to address a crash reported after restarting with saved appearance changes. Keep your existing presets and grooming files. [Read the release notes](PATCH-NOTES.md).
+**Body Studio v1.5.3** includes a candidate fix for [OBody outfit and face restoration on Mandy and ambient NPCs](https://github.com/fxceless/VICBBE/issues/8). OBody now waits for assets and checks the restored outfit before clearing its backup. Keep your presets and grooming files. [Read the release notes](PATCH-NOTES.md).
 
 To keep Jason's in-game muscle level, turn off **Jason Body Presets** under Pause → Mod Settings → Body Studio. Lucia keeps her selected preset. Jason's face edits remain active, and turning the switch back on restores his saved body preset.
 
@@ -76,7 +76,7 @@ Close the game and open BBC Mod Manager with your existing VODKA or LARP folder 
 
 ### Option B: Manual Install (VODKA or LARP)
 1. Update the universal BBC Mods loader and wardrobe component to [BBC Mods v0.7.69](https://github.com/fxceless/bbc-mods/releases/tag/v0.7.69) for the full mix-and-match and unequip features.
-2. For standalone installation, download [VICBBE-v1.5.2.zip](https://github.com/fxceless/VICBBE/releases/tag/v1.5.2) and copy the files with the game closed.
+2. For standalone installation, download [VICBBE-v1.5.3.zip](https://github.com/fxceless/VICBBE/releases/tag/v1.5.3) and copy the files with the game closed.
    - Place the plugin at `mods/vi_body.dll` on VODKA or `bin/mods/vi_body.dll` on LARP.
    - `mods/body_studio/presets/*.json` (14 starter presets — only copy files you don't already have if upgrading)
    - Put `VI-Body-Preset-Installer.exe` in the launcher folder.

@@ -1,3 +1,14 @@
+## VICBBE v1.5.3 — OBody restoration candidate fix
+
+This release addresses [#8](https://github.com/fxceless/VICBBE/issues/8), where Mandy could lose her face and clothes and ambient NPCs could stop redressing after quick toggles. Both cases still need in-game confirmation.
+
+- **Preparing...** means OBody is waiting for assets. Press again to cancel before the outfit changes. OBody cancels incomplete clothing requests that could drop the head or other original pieces.
+- **Restoring...** keeps the original outfit saved while the game finishes applying changes. OBody checks the restored pieces and colors twice before releasing the backup. If **Retry restore** appears, keep the NPC nearby and select it again.
+
+Close the game and replace `vi_body.dll` in `mods` for VODKA or `bin/mods` for LARP. Keep your presets and grooming files. Start with an intact outfit. This update cannot recover an outfit lost in an earlier session.
+
+---
+
 ## VICBBE v1.5.2 — Body Studio wardrobe stability
 
 Body Studio now uses smaller clothing lists for its wardrobe sliders. This reduces script memory use and may prevent a crash shortly after loading a save with a customized character.
