@@ -1,3 +1,13 @@
+## VICBBE v1.5.2 — Body Studio wardrobe stability
+
+Body Studio now uses smaller clothing lists for its wardrobe sliders. This reduces script memory use and may prevent a crash shortly after loading a save with a customized character.
+
+**Keep your presets, outfits and grooming files.** No reset or reinstall is needed. The update keeps worn clothing first when choosing which items make a slider visible.
+
+If the crash returns or a slider disappears, please include your launcher version, `vi-body.log`, `bbc-mods.log` and the latest game crash report with your bug report. Copy the logs before restarting the game.
+
+---
+
 ## VICBBE v1.5.1 — Jason body controls, clothing stores and stability
 
 - **Keep Jason's in-game muscle level.** In Pause → Mod Settings → Body Studio, turn off **Jason Body Presets** to keep his physique while Lucia uses her own preset. Turning the switch back on restores the selected preset. Face edits stay active independently.
