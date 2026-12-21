@@ -1,3 +1,13 @@
+## VICBBE v1.5.1 — Jason body controls, clothing stores and stability
+
+- **Keep Jason's in-game muscle level.** In Pause → Mod Settings → Body Studio, turn off **Jason Body Presets** to keep his physique while Lucia uses her own preset. Turning the switch back on restores the selected preset. Face edits stay active independently.
+- **Vanilla Stock (Off)** now uses the game's current physique when you switch away from a custom body. Face-only edits leave muscle controls and automatic skin normals alone.
+- **Clothing stores** now keep the active character's preset while you browse, preview or buy clothes. Body Studio checks the visible wardrobe rows before using preset controls.
+- **Uncapped Slider Limits** follows the selected preset. Loading settings no longer saves a new Custom preset for that option.
+- **Crash mitigation.** Body Studio now lets the game process accessory removals during outfit changes. Some scripted scenes may temporarily remove accessories. This addresses a suspected trigger for [issue #79](https://github.com/fxceless/bbc-mods/issues/79). The reported crash still needs confirmation from affected players.
+
+---
+
 ## VICBBE v1.5.0 — Character Swap, Nine Body Studio Categories & Appearance Fixes
 
 **Character Swap** lets you choose a compatible face, hair and body independently. You can keep a different mix for each character and save the mix with a face preset.
