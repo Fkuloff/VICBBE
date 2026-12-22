@@ -1,6 +1,6 @@
-## VICBBE v1.5.3 — OBody restoration candidate fix
+## VICBBE v1.5.3 — OBody outfit and face restoration
 
-This release addresses [#8](https://github.com/fxceless/VICBBE/issues/8), where Mandy could lose her face and clothes and ambient NPCs could stop redressing after quick toggles. Both cases still need in-game confirmation.
+The [reporter of #8 confirmed the fix](https://github.com/fxceless/VICBBE/issues/8#issuecomment-7931464778) with BBC Mods v0.7.73 and Body Studio v1.5.3. Mandy’s face stayed intact and her original outfit returned. The same ambient NPC redressed after every toggle cycle at a normal pace, without a **Retry restore** prompt.
 
 - **Preparing...** means OBody is waiting for assets. Press again to cancel before the outfit changes. OBody cancels incomplete clothing requests that could drop the head or other original pieces.
 - **Restoring...** keeps the original outfit saved while the game finishes applying changes. OBody checks the restored pieces and colors twice before releasing the backup. If **Retry restore** appears, keep the NPC nearby and select it again.

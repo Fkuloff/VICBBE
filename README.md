@@ -1,6 +1,6 @@
 # VICBBE — Native CBBE / BodySlide, Face/Hair/Makeup Studio & Naked Wardrobe for an Xbox title
 
-**Body Studio v1.5.3** includes a candidate fix for [OBody outfit and face restoration on Mandy and ambient NPCs](https://github.com/fxceless/VICBBE/issues/8). OBody now waits for assets and checks the restored outfit before clearing its backup. Keep your presets and grooming files. [Read the release notes](PATCH-NOTES.md).
+**Body Studio v1.5.3** fixes [OBody outfit restoration on Mandy and ambient NPCs](https://github.com/fxceless/VICBBE/issues/8). OBody waits for assets and checks the restored outfit twice before clearing its backup. Keep your presets and grooming files. [Read the release notes](PATCH-NOTES.md).
 
 To keep Jason's in-game muscle level, turn off **Jason Body Presets** under Pause → Mod Settings → Body Studio. Lucia keeps her selected preset. Jason's face edits remain active, and turning the switch back on restores his saved body preset.
 
