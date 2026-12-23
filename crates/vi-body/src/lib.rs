@@ -974,17 +974,24 @@ unsafe extern "system" fn hook_scr_update_all(ins_count: u32) {
                             || (last_native_req > next.last_groom_sync_ms && native_req_settled)));
                 let check_wardrobe_groom = in_wardrobe
                     && allow_bg_persist
+                    && !cur_in_tattoo_parlor
+                    && !cur_in_salon
                     && !hair_makeup::has_pending_groom_apply(now)
                     && groom_due;
                 let check_post_wardrobe_sync = !in_wardrobe
                     && is_player
                     && allow_bg_persist
                     && hair_makeup::has_pending_post_wardrobe_sync(slot, now);
+                let in_any_non_wardrobe_shop = !in_wardrobe
+                    && (cur_in_tattoo_parlor
+                        || cur_in_salon
+                        || cur_in_clothing_store
+                        || active_shop_cat != 0
+                        || accessory_guard::is_shop_ui_active(now));
                 let check_persistent_mods = !in_wardrobe
                     && state::is_enabled()
                     && allow_bg_persist
-                    && !cur_in_tattoo_parlor
-                    && !cur_in_salon
+                    && !in_any_non_wardrobe_shop
                     && !check_post_wardrobe_sync
                     && !hair_makeup::is_post_wardrobe_sync_queued(slot, now)
                     && !hair_makeup::has_pending_groom_apply(now)
