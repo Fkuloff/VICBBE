@@ -270,7 +270,7 @@ pub(crate) fn note_shop_ui() {
     clear_save_load_restore("shop_ui");
 }
 
-/// True while any native `SHOP_ROOT` UI (tattoo parlor, salon, clothing store, wardrobe) is active.
+/// Recent shared shop activity only. A quiet menu can still be open.
 pub(crate) fn is_shop_ui_active(now_ms: u64) -> bool {
     let t = LAST_SHOP_UI_MS.load(Ordering::Acquire);
     t != 0 && now_ms.saturating_sub(t) <= SHOP_EXIT_GRACE_MS
@@ -386,6 +386,7 @@ fn capture_save_loaded_accessories(ped: usize, now_ms: u64, trigger: &str) {
 extern "win64" fn on_req_attach_cb(ped: usize, req_id: u32) {
     crate::live_preview::attached(ped, req_id);
     if state::is_enabled() && ped != 0 && rva::local_player_ped() == Some(ped) {
+        crate::hair_makeup::parlor::attached(ped, req_id);
         record_player_req(req_id);
     }
 }
@@ -401,6 +402,7 @@ extern "win64" fn on_req_apply_cb(ped: usize, req_id: u32, ret_addr: usize) {
     }
     let now = crate::now_ms();
     if ret_addr == b + RVA_SAVE_LOAD_REQ_APPLY_RET {
+        crate::hair_makeup::parlor::on_reload();
         // Engine's save-game `CInventory` outfit loader (`0x1427718B0` -> `0x142772214`) is about
         // to dress `player_ped` with the real saved outfit. Arm capture for right after it finishes.
         PENDING_SAVE_PED.store(ped, Ordering::Release);
@@ -496,10 +498,15 @@ extern "win64" fn hook_req_remove(item_hash: u32, req_id: u32, ret_addr: usize) 
         return 0;
     }
     let remove: extern "win64" fn(u32, u32) -> u8 = unsafe { std::mem::transmute(orig) };
+    let result = remove(item_hash, req_id);
+    let base = rva::base();
+    if result != 0 && is_game_text_caller(ret_addr, base) {
+        crate::hair_makeup::parlor::removed(req_id, item_hash);
+    }
     observe_removal(
-        remove(item_hash, req_id),
+        result,
         ret_addr,
-        rva::base(),
+        base,
         || state::is_enabled() && is_player_req(req_id),
         || prune_save_load_item(item_hash),
     )

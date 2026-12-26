@@ -1198,63 +1198,7 @@ fn resolve_persist_variant(item: u32, variant: u32) -> u32 {
     }
 }
 
-/// Re-captures `slot`'s persistent piercings & tattoos strictly from what `local_player_ped()` is
-/// currently wearing (used right after exiting a native Tattoo Parlor so native tattoo purchases
-/// or removals become the new truth, and persists updated tattoos to `grooming_state.json`).
-pub fn resync_persistent_body_mods_from_ped(slot: CharacterSlot) {
-    let worn = rva::local_player_ped()
-        .map(wardrobe_naked::worn_pieces)
-        .unwrap_or_default();
-    if worn.is_empty() {
-        return;
-    }
-    let (known_items, known_slots) = known_tattoo_items_and_slots();
-    let mut cur_piercings = HashMap::new();
-    let mut cur_tattoos = HashMap::new();
-    for p in &worn {
-        if p.item == 0 {
-            continue;
-        }
-        if PIERCING_SLOTS.contains(&p.slot) {
-            cur_piercings
-                .insert(p.slot, (p.item, resolve_persist_variant(p.item, p.variant)));
-        } else if is_tattoo_worn_piece_with(
-            p.item,
-            p.variant,
-            p.slot,
-            &known_items,
-            &known_slots,
-            item_has_tattoo_tag,
-        ) {
-            cur_tattoos
-                .insert(p.item, (resolve_persist_variant(p.item, p.variant), p.slot));
-        }
-    }
-    let mut disk_changed = false;
-    if let Ok(mut disk) = DISK_BODY_MODS.lock() {
-        let d = &mut disk[slot_idx(slot)];
-        if !d.tattoos.is_empty() || !d.removed_tattoos.is_empty() || !cur_tattoos.is_empty() {
-            d.tattoos = cur_tattoos.clone();
-            d.removed_tattoos.retain(|it| !cur_tattoos.contains_key(it));
-            disk_changed = true;
-        }
-        if !d.piercings.is_empty() {
-            for (&sl, &val) in &cur_piercings {
-                d.piercings.insert(sl, val);
-            }
-            disk_changed = true;
-        }
-    }
-    if let Ok(mut arr) = PERSISTENT_BODY_MODS.lock() {
-        let pm = &mut arr[slot_idx(slot)];
-        pm.piercings = cur_piercings;
-        pm.tattoos = cur_tattoos;
-        pm.removed_tattoos.clear();
-    }
-    if disk_changed {
-        save_disk_body_mods();
-    }
-}
+pub(crate) mod parlor;
 
 /// Adopts newly purchased/equipped native Salon / Barber / Manicure grooming (hair, hair color,
 /// beard, makeup, brows, lashes, nails) on Salon exit so native haircuts are never reverted to an

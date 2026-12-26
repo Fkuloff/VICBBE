@@ -1025,6 +1025,19 @@ pub(crate) fn active_shop_catalog() -> u32 {
 }
 
 static LAST_CATALOG: AtomicU32 = AtomicU32::new(0);
+static PARLOR_QUERY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn wardrobe_catalog_selected() -> bool {
+    is_wardrobe_catalog(LAST_CATALOG.load(Ordering::Acquire))
+}
+
+// A catalog query can precede the first live shop frame. Consume it
+// once so a stale LAST_CATALOG cannot authorize a second visit.
+pub(crate) fn take_parlor_query(now: u64) -> bool {
+    let query = PARLOR_QUERY_MS.swap(0, Ordering::AcqRel);
+    query != 0 && now.saturating_sub(query) <= 2_000
+}
+
 static SHOP_CTX: AtomicUsize = AtomicUsize::new(0);
 static RESCAN_AFTER_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static LAST_RESCAN_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -7123,6 +7136,8 @@ fn read_path(path_arr: usize) -> (u32, [u32; 3]) {
 unsafe extern "win64" fn hook_cat_subcats(catalog: u32, path_arr: usize, flags: u32) -> usize {
     let mut resync_tabs = false;
     if catalog != 0 {
+        let queried = if hair_makeup::is_tattoo_parlor_catalog(catalog) { crate::now_ms() } else { 0 };
+        PARLOR_QUERY_MS.store(queried, Ordering::Release);
         LAST_CATALOG.store(catalog, Ordering::Release);
     }
     if is_wardrobe_catalog(catalog) && state::is_enabled() {

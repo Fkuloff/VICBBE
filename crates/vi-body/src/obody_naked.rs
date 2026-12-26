@@ -286,7 +286,9 @@ extern "win64" fn hook_req_apply(ped: usize, req_id: u32, cb_ok: usize, cb_fail:
         orig(ped, req_id, cb_ok, cb_fail)
     };
     if !ours && ret != 0 {
-        LAST_NATIVE_REQ_APPLY_MS.store(crate::now_ms(), Ordering::Release);
+        let now = crate::now_ms();
+        LAST_NATIVE_REQ_APPLY_MS.store(now, Ordering::Release);
+        crate::hair_makeup::parlor::applied(ped, req_id, now);
     }
     ret
 }
